@@ -7,6 +7,7 @@ using LoyaltyCloud.Domain.Repositories;
 using LoyaltyCloud.Application.Notifications.Custom.Commands.ProcessCustomNotificationCampaign;
 using MediatR;
 using Microsoft.Extensions.Logging;
+using System.Text.Json;
 
 namespace LoyaltyCloud.Application.Notifications.Custom.Commands.CreateCustomNotificationCampaign;
 
@@ -17,6 +18,8 @@ public sealed class CreateCustomNotificationCampaignHandler
     private readonly ITenantContext _tenantContext;
     private readonly IUnitOfWork _uow;
     private readonly IDateTimeProvider _dt;
+    private readonly ICustomNotificationAudienceReadService _audience;
+    private readonly ICustomCampaignSnapshotWriter _snapshot;
     private readonly ISender _sender;
     private readonly ILogger<CreateCustomNotificationCampaignHandler> _logger;
 
@@ -26,7 +29,9 @@ public sealed class CreateCustomNotificationCampaignHandler
         IUnitOfWork uow,
         IDateTimeProvider dt,
         ISender sender,
-        ILogger<CreateCustomNotificationCampaignHandler> logger)
+        ILogger<CreateCustomNotificationCampaignHandler> logger,
+        ICustomNotificationAudienceReadService audience,
+        ICustomCampaignSnapshotWriter snapshot)
     {
         _campaigns = campaigns;
         _tenantContext = tenantContext;
@@ -34,12 +39,34 @@ public sealed class CreateCustomNotificationCampaignHandler
         _dt = dt;
         _sender = sender;
         _logger = logger;
+        _audience = audience;
+        _snapshot = snapshot;
     }
 
     public async Task<Result<CustomNotificationCampaignDto>> Handle(CreateCustomNotificationCampaignCommand command, CancellationToken ct)
     {
         try
         {
+            if (CustomNotificationCampaign.IsTargetedAudience(command.AudienceType) && !command.SendImmediately)
+                return Result.Fail<CustomNotificationCampaignDto>("Las campañas segmentadas solo se pueden enviar ahora.");
+            if (command.RequestId is { Length: > 0 } requestId)
+            {
+                var prior = await _campaigns.GetByRequestIdAsync(requestId, ct);
+                if (prior is not null) return Result.Ok(CustomNotificationCampaignMapper.ToDto(prior));
+            }
+            IReadOnlyList<CustomNotificationAudienceRecipientDto>? recipients = null;
+            if (CustomNotificationCampaign.IsTargetedAudience(command.AudienceType))
+            {
+                if (command.Targeting is null || command.ExpectedRecipients is null ||
+                    string.IsNullOrWhiteSpace(command.ExpectedAudienceHash) ||
+                    string.IsNullOrWhiteSpace(command.RequestId))
+                    return Result.Fail<CustomNotificationCampaignDto>("Revisa y confirma los destinatarios antes de enviar.");
+                recipients = await _audience.ResolveTargetedAsync(command.AudienceType, command.Targeting, ct);
+                if (recipients.Count == 0 || recipients.Count != command.ExpectedRecipients ||
+                    !string.Equals(TargetedAudienceFingerprint.Compute(recipients),
+                        command.ExpectedAudienceHash, StringComparison.Ordinal))
+                    return Result.Fail<CustomNotificationCampaignDto>("La audiencia cambió. Actualiza la vista previa y confirma de nuevo.");
+            }
             var now = _dt.UtcNow;
             var scheduledAt = command.SendImmediately ? null : command.ScheduledAtUtc;
             var campaign = new CustomNotificationCampaign(
@@ -54,9 +81,29 @@ public sealed class CreateCustomNotificationCampaignHandler
                 command.PointsExpiringDaysAhead,
                 scheduledAt,
                 command.DisplayUntilUtc,
-                now);
+                now,
+                command.Targeting is null ? null : JsonSerializer.Serialize(command.Targeting),
+                command.CreatedByOperatorId,
+                command.RequestId);
+
+            if (recipients is not null)
+            {
+                var summary = await _audience.PreviewTargetedAsync(command.AudienceType, command.Targeting!, 1, ct);
+                if (summary.TotalRecipients != recipients.Count ||
+                    !string.Equals(summary.AudienceHash, command.ExpectedAudienceHash, StringComparison.Ordinal))
+                    return Result.Fail<CustomNotificationCampaignDto>("La audiencia cambió. Actualiza la vista previa y confirma de nuevo.");
+                campaign.SetAudienceSummary(JsonSerializer.Serialize(new CustomCampaignAudienceSummaryDto(
+                    summary.MatchedCustomers, summary.TotalRecipients, summary.ExcludedInactive,
+                    summary.ExcludedNoConsent, summary.ExcludedWithoutDeviceRegistration,
+                    summary.AppleRecipients, summary.GoogleRecipients)));
+            }
 
             await _campaigns.AddAsync(campaign, ct);
+            if (recipients is not null)
+            {
+                await _snapshot.CreateAsync(campaign, recipients, ct);
+                return Result.Ok(CustomNotificationCampaignMapper.ToDto(campaign));
+            }
             await _uow.SaveChangesAsync(ct);
 
             _logger.LogInformation(

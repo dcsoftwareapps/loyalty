@@ -16,6 +16,10 @@ internal sealed class CustomNotificationCampaignConfiguration : IEntityTypeConfi
         builder.Property(c => c.ShortMessage).HasMaxLength(40).IsRequired();
         builder.Property(c => c.LongMessage).HasMaxLength(500).IsRequired();
         builder.Property(c => c.AudienceType).HasMaxLength(50).IsRequired();
+        builder.Property(c => c.TargetingJson).HasColumnType("nvarchar(max)");
+        builder.Property(c => c.AudienceSummaryJson).HasColumnType("nvarchar(max)");
+        builder.Property(c => c.CreatedByOperatorId).HasMaxLength(100);
+        builder.Property(c => c.RequestId).HasMaxLength(100);
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(c => c.FailureReason).HasMaxLength(1000);
 
@@ -30,6 +34,7 @@ internal sealed class CustomNotificationCampaignConfiguration : IEntityTypeConfi
         builder.HasIndex(c => new { c.TenantId, c.ScheduledAtUtc });
         builder.HasIndex(c => new { c.TenantId, c.CreatedAt });
         builder.HasIndex(c => new { c.TenantId, c.Status, c.ScheduledAtUtc });
+        builder.HasIndex(c => new { c.TenantId, c.RequestId }).IsUnique().HasFilter("[RequestId] IS NOT NULL");
 
         builder.HasOne<Tenant>()
             .WithMany()

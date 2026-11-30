@@ -22,7 +22,38 @@ public sealed record CustomNotificationCampaignDto(
     int NotificationsCreated,
     int NotificationsSucceeded,
     int NotificationsFailed,
-    string? FailureReason);
+    string? FailureReason,
+    TargetedAudienceCriteria? Targeting = null,
+    string? CreatedByOperatorId = null,
+    CustomCampaignAudienceSummaryDto? AudienceSummary = null,
+    CustomCampaignDeliverySummaryDto? DeliverySummary = null);
+
+public sealed record CustomCampaignAudienceSummaryDto(
+    int MatchedCustomers,
+    int EligibleCustomers,
+    int ExcludedInactive,
+    int ExcludedNoConsent,
+    int ExcludedNoWallet,
+    int AppleEligibleCards,
+    int GoogleEligibleCards);
+
+public sealed record CustomCampaignProviderSummaryDto(
+    int Cards,
+    int AcceptedRequests,
+    int FailedDeliveries,
+    int PendingDeliveries,
+    int CancelledDeliveries,
+    int NoRecipientsOrUnsupported);
+
+public sealed record CustomCampaignDeliverySummaryDto(
+    CustomCampaignProviderSummaryDto Apple,
+    CustomCampaignProviderSummaryDto Google,
+    IReadOnlyList<CustomCampaignFailureReasonDto> Reasons);
+
+public sealed record CustomCampaignFailureReasonDto(
+    NotificationChannel Channel,
+    string Reason,
+    int Count);
 
 public sealed record CustomNotificationAudiencePreviewDto(
     string AudienceType,
@@ -33,7 +64,12 @@ public sealed record CustomNotificationAudiencePreviewDto(
     string Criteria,
     IReadOnlyList<string> Warnings,
     int AppleRecipients = 0,
-    int GoogleRecipients = 0);
+    int GoogleRecipients = 0,
+    int MatchedCustomers = 0,
+    int ExcludedInactive = 0,
+    string? AudienceHash = null,
+    int ExcludedNoConsent = 0,
+    bool ConsentBypassedForStaging = false);
 
 public sealed record CustomNotificationAudienceRecipientDto(
     Guid CustomerId,
@@ -48,6 +84,29 @@ public sealed record CustomNotificationAudienceRecipientDto(
 public sealed record CustomNotificationLevelDistributionDto(
     string Level,
     int Count);
+
+public sealed record TargetedAudiencePageDto(
+    int Page,
+    int PageSize,
+    int TotalCustomers,
+    IReadOnlyList<TargetedAudienceCustomerDto> Customers,
+    bool ConsentBypassedForStaging = false);
+
+public sealed record TargetedAudienceCustomerDto(
+    Guid CustomerId,
+    string CustomerName,
+    string SerialNumber,
+    string ProgramType,
+    int CurrentPoints,
+    string Level,
+    int? CurrentStamps,
+    int? StampsRemaining,
+    bool HasAvailableReward,
+    bool AppleReachable,
+    bool GoogleObjectActive,
+    DateTime RegisteredAtUtc,
+    bool IsActive,
+    bool MarketingOptedIn);
 
 public sealed record CustomNotificationCampaignProcessingDto(
     Guid CampaignId,

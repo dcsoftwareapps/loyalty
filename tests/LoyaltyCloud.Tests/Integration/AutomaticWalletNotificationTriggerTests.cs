@@ -681,6 +681,8 @@ public sealed class AutomaticWalletNotificationTriggerTests : IClassFixture<Cust
         {
             var db = sp.GetRequiredService<AppDbContext>();
             var card = await db.LoyaltyCards.SingleAsync(c => c.SerialNumber == Serial);
+            await sp.GetRequiredService<IMarketingConsentWriter>()
+                .RecordAsync(card.CustomerId, true, "stuck-processing-test", CancellationToken.None);
             var notification = new LoyaltyNotification(
                 Guid.NewGuid(),
                 TenantSeed.KBeautyTenantId,
