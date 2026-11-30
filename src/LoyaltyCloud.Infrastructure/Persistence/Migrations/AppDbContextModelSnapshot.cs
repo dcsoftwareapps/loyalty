@@ -273,6 +273,9 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("AudienceSummaryJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("datetime2(3)");
 
@@ -281,6 +284,10 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("CreatedByOperatorId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("DisplayUntilUtc")
                         .HasColumnType("datetime2(3)");
@@ -317,6 +324,10 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                     b.Property<int?>("PointsExpiringDaysAhead")
                         .HasColumnType("int");
 
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<DateTime?>("ScheduledAtUtc")
                         .HasColumnType("datetime2(3)");
 
@@ -333,6 +344,9 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("TargetingJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -344,6 +358,10 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "RequestId")
+                        .IsUnique()
+                        .HasFilter("[RequestId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "ScheduledAtUtc");
 
@@ -408,6 +426,81 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "ReferredBy");
 
                     b.ToTable("Customers", (string)null);
+                });
+
+            modelBuilder.Entity("LoyaltyCloud.Domain.Entities.CustomerMarketingConsent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsOptedIn")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("TenantId", "CustomerId")
+                        .IsUnique();
+
+                    b.ToTable("CustomerMarketingConsents", (string)null);
+                });
+
+            modelBuilder.Entity("LoyaltyCloud.Domain.Entities.CustomerMarketingConsentEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsOptedIn")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("TenantId", "CustomerId", "OccurredAtUtc");
+
+                    b.ToTable("CustomerMarketingConsentEvents", (string)null);
                 });
 
             modelBuilder.Entity("LoyaltyCloud.Domain.Entities.DeviceRegistration", b =>
@@ -1194,6 +1287,9 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("PushesFailed")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("RetryAfterUtc")
+                        .HasColumnType("datetime2(3)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2531,6 +2627,24 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                     b.HasOne("LoyaltyCloud.Domain.Entities.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LoyaltyCloud.Domain.Entities.CustomerMarketingConsent", b =>
+                {
+                    b.HasOne("LoyaltyCloud.Domain.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LoyaltyCloud.Domain.Entities.CustomerMarketingConsentEvent", b =>
+                {
+                    b.HasOne("LoyaltyCloud.Domain.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

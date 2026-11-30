@@ -918,7 +918,10 @@ public sealed class MultiTenantIsolationTests
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddApplication();
-            services.AddInfrastructure(configuration, new TestHostEnvironment());
+            var hostEnvironment = new TestHostEnvironment();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddSingleton<IHostEnvironment>(hostEnvironment);
+            services.AddInfrastructure(configuration, hostEnvironment);
 
             var provider = services.BuildServiceProvider(validateScopes: true);
             var env = new MultiTenantTestEnvironment(provider, connectionString);

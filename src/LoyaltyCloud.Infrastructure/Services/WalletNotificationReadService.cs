@@ -3,9 +3,11 @@ using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Domain.ValueObjects;
 using LoyaltyCloud.Infrastructure.Persistence;
+using LoyaltyCloud.Infrastructure.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Hosting;
 using System.Globalization;
 using System.Text.Json;
 
@@ -18,6 +20,7 @@ internal sealed class WalletNotificationReadService : IWalletNotificationReadSer
     private readonly ITenantContext _tenantContext;
     private readonly ITenantLoyaltyLevelReadService _tenantLevels;
     private readonly ILogger<WalletNotificationReadService> _logger;
+    private readonly bool _allowUnconsentedStagingRecipients;
     private static readonly CultureInfo SpanishMexico = CultureInfo.GetCultureInfo("es-MX");
 
     public WalletNotificationReadService(
@@ -25,13 +28,15 @@ internal sealed class WalletNotificationReadService : IWalletNotificationReadSer
         IConfiguration configuration,
         ITenantContext tenantContext,
         ITenantLoyaltyLevelReadService tenantLevels,
-        ILogger<WalletNotificationReadService> logger)
+        ILogger<WalletNotificationReadService> logger,
+        IHostEnvironment environment)
     {
         _db = db;
         _configuration = configuration;
         _tenantContext = tenantContext;
         _tenantLevels = tenantLevels;
         _logger = logger;
+        _allowUnconsentedStagingRecipients = StagingMarketingConsentPolicy.IsBypassEnabled(configuration, environment);
     }
 
     public async Task<WalletNotificationMessage?> GetActiveMessageAsync(Guid loyaltyCardId, CancellationToken ct = default)
@@ -48,8 +53,14 @@ internal sealed class WalletNotificationReadService : IWalletNotificationReadSer
             .AsNoTracking()
             .Where(n => n.TenantId == tenantId
                      && n.LoyaltyCardId == loyaltyCardId
+                     && (n.Type != NotificationType.Custom || !n.CustomNotificationCampaignId.HasValue ||
+                         _allowUnconsentedStagingRecipients ||
+                         _db.CustomerMarketingConsents.Any(consent =>
+                         consent.TenantId == tenantId && consent.CustomerId == n.CustomerId && consent.IsOptedIn))
                      && (n.Status == NotificationStatus.Delivered ||
-                         n.Status == NotificationStatus.PartiallyDelivered)
+                         n.Status == NotificationStatus.PartiallyDelivered ||
+                         (n.Type == NotificationType.Custom && n.CustomNotificationCampaignId.HasValue &&
+                          n.Status == NotificationStatus.Processing))
                      && n.DisplayUntilUtc.HasValue
                      && n.DisplayUntilUtc > now)
             .OrderByDescending(n => n.CreatedAt)

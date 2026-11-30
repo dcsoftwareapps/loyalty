@@ -11,6 +11,8 @@ internal sealed class PreviewCustomNotificationAudienceValidator : AbstractValid
         RuleFor(x => x.AudienceType)
             .MustAsync((audienceType, ct) => IsValidAudienceTypeAsync(audienceType, levels, ct))
             .WithMessage("AudienceType debe ser una audiencia soportada o un nivel activo del tenant actual.");
+        RuleFor(x => x.Targeting).NotNull()
+            .When(x => CustomNotificationCampaign.IsTargetedAudience(x.AudienceType));
         RuleFor(x => x.MinimumPoints)
             .GreaterThanOrEqualTo(0)
             .When(x => CustomNotificationCampaign.IsMinimumPointsAudience(x.AudienceType));
@@ -30,6 +32,7 @@ internal sealed class PreviewCustomNotificationAudienceValidator : AbstractValid
 
         var value = audienceType.Trim();
         if (CustomNotificationCampaign.IsAllWalletUsersAudience(value) ||
+            CustomNotificationCampaign.IsTargetedAudience(value) ||
             CustomNotificationCampaign.IsMinimumPointsAudience(value) ||
             CustomNotificationCampaign.IsPointsExpiringAudience(value))
             return true;

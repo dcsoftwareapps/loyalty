@@ -2,6 +2,7 @@ using LoyaltyCloud.Common.Results;
 using LoyaltyCloud.Application.Customers.Commands.RegisterCustomer;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Repositories;
+using LoyaltyCloud.Application.Common.Interfaces;
 using MediatR;
 
 namespace LoyaltyCloud.Application.Customers.Commands.JoinCustomer;
@@ -11,15 +12,21 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
     private readonly ICustomerRepository _customers;
     private readonly ILoyaltyCardRepository _cards;
     private readonly ISender _sender;
+    private readonly IMarketingConsentWriter _marketingConsent;
+    private readonly IUnitOfWork _uow;
 
     public JoinCustomerHandler(
         ICustomerRepository customers,
         ILoyaltyCardRepository cards,
-        ISender sender)
+        ISender sender,
+        IMarketingConsentWriter marketingConsent,
+        IUnitOfWork uow)
     {
         _customers = customers;
         _cards = cards;
         _sender = sender;
+        _marketingConsent = marketingConsent;
+        _uow = uow;
     }
 
     public async Task<Result<JoinCustomerResponse>> Handle(JoinCustomerCommand command, CancellationToken ct)
@@ -41,6 +48,8 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
             if (existingCard is null)
                 return Result.Fail<JoinCustomerResponse>("El cliente existe pero no tiene tarjeta Loyalty.");
 
+            await RecordExistingOptInAsync(existingCustomer.Id, command.MarketingConsentOptIn, ct);
+
             return Result.Ok(new JoinCustomerResponse(
                 existingCustomer.Id,
                 existingCard.SerialNumber,
@@ -57,7 +66,8 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
             DateOfBirth: command.BirthdayDay.HasValue && command.BirthdayMonth.HasValue
                 ? new DateTime(2000, command.BirthdayMonth.Value, command.BirthdayDay.Value) : Customer.BirthdayNotCaptured,
             Phone: phone,
-            ReferredBySerialNumber: null), ct);
+            ReferredBySerialNumber: null,
+            MarketingConsentOptIn: command.MarketingConsentOptIn), ct);
 
         if (registerResult.IsFailure)
         {
@@ -97,6 +107,8 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
         if (existingCard is null)
             return Result.Fail<JoinCustomerResponse>("El cliente existe pero no tiene tarjeta Loyalty.");
 
+        await RecordExistingOptInAsync(existingCustomer.Id, command.MarketingConsentOptIn, ct);
+
         return Result.Ok(new JoinCustomerResponse(
             existingCustomer.Id,
             existingCard.SerialNumber,
@@ -108,4 +120,11 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
 
     private static string BuildInternalEmail(string normalizedPhone) =>
         $"phone-{normalizedPhone}@loyaltycloud.local";
+
+    private async Task RecordExistingOptInAsync(Guid customerId, bool optedIn, CancellationToken ct)
+    {
+        if (!optedIn) return;
+        await _marketingConsent.RecordAsync(customerId, true, "public-join-existing", ct);
+        await _uow.SaveChangesAsync(ct);
+    }
 }

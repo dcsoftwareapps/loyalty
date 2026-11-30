@@ -81,6 +81,25 @@ internal sealed class GoogleWalletNotificationChannelProcessor : INotificationCh
                 providerReference: "google-wallet-add-message");
             LogResult(notification, wallet, "ProviderAccepted");
         }
+        catch (GoogleWalletTransientException ex)
+        {
+            delivery.MarkCompleted(NotificationDeliveryStatus.Failed, _dt.UtcNow,
+                pushesAttempted: 1, pushesFailed: 1,
+                providerReference: "google-wallet-add-message",
+                failureReason: $"{NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix} ({ex.Message})",
+                retryAfterUtc: ex.RetryAfterUtc);
+        }
+        catch (HttpRequestException)
+        {
+            delivery.MarkCompleted(NotificationDeliveryStatus.Failed, _dt.UtcNow,
+                pushesAttempted: 1, pushesFailed: 1,
+                providerReference: "google-wallet-add-message",
+                failureReason: NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             var reason = SafeFailure(ex);

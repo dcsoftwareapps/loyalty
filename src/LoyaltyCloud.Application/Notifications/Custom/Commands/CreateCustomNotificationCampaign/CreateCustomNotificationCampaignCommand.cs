@@ -14,4 +14,9 @@ public sealed record CreateCustomNotificationCampaignCommand(
     int? PointsExpiringDaysAhead,
     DateTime? ScheduledAtUtc,
     DateTime DisplayUntilUtc,
-    bool SendImmediately) : IRequest<Result<CustomNotificationCampaignDto>>;
+    bool SendImmediately,
+    TargetedAudienceCriteria? Targeting = null,
+    int? ExpectedRecipients = null,
+    string? ExpectedAudienceHash = null,
+    string? RequestId = null,
+    string? CreatedByOperatorId = null) : IRequest<Result<CustomNotificationCampaignDto>>;

@@ -13,4 +13,5 @@ public sealed record RegisterCustomerCommand(
     string Email,
     DateTime DateOfBirth,
     string? Phone = null,
-    string? ReferredBySerialNumber = null) : IRequest<Result<RegisterCustomerResponse>>;
+    string? ReferredBySerialNumber = null,
+    bool MarketingConsentOptIn = false) : IRequest<Result<RegisterCustomerResponse>>;

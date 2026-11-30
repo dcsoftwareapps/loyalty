@@ -21,6 +21,10 @@ internal sealed class CustomNotificationCampaignRepository : ICustomNotification
     public Task<CustomNotificationCampaign?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         _db.CustomNotificationCampaigns.FirstOrDefaultAsync(c => c.TenantId == _tenantContext.RequireTenantId() && c.Id == id, ct);
 
+    public Task<CustomNotificationCampaign?> GetByRequestIdAsync(string requestId, CancellationToken ct = default) =>
+        _db.CustomNotificationCampaigns.FirstOrDefaultAsync(c => c.TenantId == _tenantContext.RequireTenantId()
+            && c.RequestId == requestId, ct);
+
     public async Task<IReadOnlyList<CustomNotificationCampaign>> ListAsync(
         CustomNotificationCampaignStatus? status,
         int take,

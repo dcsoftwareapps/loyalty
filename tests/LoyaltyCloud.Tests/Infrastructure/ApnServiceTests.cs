@@ -156,7 +156,8 @@ public sealed class ApnServiceTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.Configure<ApplePassOptions>(o => { o.ApnHost = "https://api.push.apple.com"; o.PassTypeIdentifier = "pass.com.test"; });
+        services.AddSingleton<IOptions<ApplePassOptions>>(Options.Create(new ApplePassOptions
+        { ApnHost = "https://api.push.apple.com", PassTypeIdentifier = "pass.com.test" }));
         var created = new List<TestAppleWalletSecretsProvider>();
         services.AddScoped<IAppleWalletSecretsProvider>(_ =>
         {

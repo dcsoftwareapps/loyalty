@@ -2,29 +2,36 @@ using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
+using LoyaltyCloud.Infrastructure.Configuration;
 using LoyaltyCloud.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace LoyaltyCloud.Infrastructure.Services;
 
-internal sealed class CustomNotificationAudienceReadService : ICustomNotificationAudienceReadService
+internal sealed partial class CustomNotificationAudienceReadService : ICustomNotificationAudienceReadService
 {
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly ITenantLoyaltyLevelReadService _tenantLevels;
     private readonly ILogger<CustomNotificationAudienceReadService> _logger;
+    private readonly bool _allowUnconsentedStagingRecipients;
 
     public CustomNotificationAudienceReadService(
         AppDbContext db,
         ITenantContext tenantContext,
         ITenantLoyaltyLevelReadService tenantLevels,
-        ILogger<CustomNotificationAudienceReadService> logger)
+        ILogger<CustomNotificationAudienceReadService> logger,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         _db = db;
         _tenantContext = tenantContext;
         _tenantLevels = tenantLevels;
         _logger = logger;
+        _allowUnconsentedStagingRecipients = StagingMarketingConsentPolicy.IsBypassEnabled(configuration, environment);
     }
 
     public async Task<CustomNotificationAudiencePreviewDto> PreviewAsync(
@@ -45,6 +52,8 @@ internal sealed class CustomNotificationAudienceReadService : ICustomNotificatio
         var warnings = new List<string>();
         if (recipients.Count == 0)
             warnings.Add("La audiencia no tiene destinatarios con Wallet registrado.");
+        if (_allowUnconsentedStagingRecipients)
+            warnings.Add("Modo QA de STG: se incluyen tarjetas sin consentimiento promocional. Usa solo clientes de prueba autorizados.");
 
         var criteria = BuildCriteria(audienceType, minimumPoints, pointsExpiringDaysAhead);
         _logger.LogInformation(
@@ -62,7 +71,8 @@ internal sealed class CustomNotificationAudienceReadService : ICustomNotificatio
             criteria,
             warnings,
             recipients.Count(r => r.DeviceRegistrationCount > 0),
-            recipients.Count(r => r.GoogleWalletCount > 0));
+            recipients.Count(r => r.GoogleWalletCount > 0),
+            ConsentBypassedForStaging: _allowUnconsentedStagingRecipients);
     }
 
     public async Task<IReadOnlyList<CustomNotificationAudienceRecipientDto>> ResolveRecipientsAsync(
@@ -113,6 +123,8 @@ internal sealed class CustomNotificationAudienceReadService : ICustomNotificatio
                && customer.TenantId == tenantId
                && card.IsActive
                && customer.IsActive
+               && (_allowUnconsentedStagingRecipients || _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                   && consent.CustomerId == customer.Id && consent.IsOptedIn))
             select new
             {
                 customer.Id,
@@ -135,7 +147,10 @@ internal sealed class CustomNotificationAudienceReadService : ICustomNotificatio
             };
 
         if (eligibleLevels is not null)
-            query = query.Where(x => eligibleLevels.Contains(x.Level));
+        {
+            var levelNames = eligibleLevels.ToList();
+            query = query.Where(x => levelNames.Contains(x.Level));
+        }
 
         if (CustomNotificationCampaign.IsMinimumPointsAudience(audienceType))
             query = query.Where(x => x.CurrentPoints >= (minimumPoints ?? 0));
@@ -196,6 +211,8 @@ internal sealed class CustomNotificationAudienceReadService : ICustomNotificatio
                && customer.TenantId == tenantId
                && card.IsActive
                && customer.IsActive
+               && (_allowUnconsentedStagingRecipients || _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                   && consent.CustomerId == customer.Id && consent.IsOptedIn))
             group lot by new
             {
                 CustomerId = customer.Id,
