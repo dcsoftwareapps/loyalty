@@ -151,6 +151,9 @@ public static class DependencyInjection
         services.AddScoped<IBirthdayBenefitNotificationReadService, BirthdayBenefitNotificationReadService>();
         services.AddScoped<IPointCampaignNotificationReadService, PointCampaignNotificationReadService>();
         services.AddScoped<ICustomNotificationAudienceReadService, CustomNotificationAudienceReadService>();
+        services.AddScoped<IMarketingConsentWriter, MarketingConsentWriter>();
+        services.AddScoped<ICustomCampaignSnapshotWriter, CustomCampaignSnapshotWriter>();
+        services.AddScoped<ICustomCampaignHistoryReadService, CustomCampaignHistoryReadService>();
         services.AddScoped<ILoyaltyNotificationService, LoyaltyNotificationService>();
         services.AddScoped<IAppleWalletPassRefreshService, AppleWalletPassRefreshService>();
         services.AddScoped<IStampWalletRefreshService, StampWalletRefreshService>();

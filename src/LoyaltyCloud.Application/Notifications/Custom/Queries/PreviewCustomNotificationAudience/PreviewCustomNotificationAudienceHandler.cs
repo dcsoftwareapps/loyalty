@@ -1,6 +1,7 @@
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Common.Results;
+using LoyaltyCloud.Domain.Entities;
 using MediatR;
 
 namespace LoyaltyCloud.Application.Notifications.Custom.Queries.PreviewCustomNotificationAudience;
@@ -18,12 +19,12 @@ public sealed class PreviewCustomNotificationAudienceHandler
     {
         try
         {
-            var preview = await _audience.PreviewAsync(
-                query.AudienceType,
-                query.MinimumPoints,
-                query.PointsExpiringDaysAhead,
-                query.SampleSize,
-                ct);
+            var preview = CustomNotificationCampaign.IsTargetedAudience(query.AudienceType)
+                ? await _audience.PreviewTargetedAsync(query.AudienceType,
+                    query.Targeting ?? throw new ArgumentException("Selecciona destinatarios o filtros."),
+                    query.SampleSize, ct)
+                : await _audience.PreviewAsync(query.AudienceType, query.MinimumPoints,
+                    query.PointsExpiringDaysAhead, query.SampleSize, ct);
             return Result.Ok(preview);
         }
         catch (Exception ex)

@@ -6,7 +6,11 @@ using LoyaltyCloud.Application.Notifications.Custom.Queries.GetCustomNotificatio
 using LoyaltyCloud.Application.Notifications.Custom.Queries.ListCustomNotificationCampaigns;
 using LoyaltyCloud.Application.Notifications.Custom.Queries.PreviewCustomNotificationAudience;
 using LoyaltyCloud.Domain.Enums;
+using LoyaltyCloud.Domain.Entities;
+using LoyaltyCloud.Application.Common.Interfaces;
+using LoyaltyCloud.Infrastructure.Persistence;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LoyaltyCloud.API.Controllers;
@@ -17,19 +21,53 @@ namespace LoyaltyCloud.API.Controllers;
 public sealed class CustomNotificationCampaignsController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly AppDbContext _db;
+    private readonly ITenantContext _tenant;
+    private readonly ICustomNotificationAudienceReadService _audience;
 
-    public CustomNotificationCampaignsController(ISender sender) => _sender = sender;
+    public CustomNotificationCampaignsController(ISender sender, AppDbContext db,
+        ITenantContext tenant, ICustomNotificationAudienceReadService audience)
+    {
+        _sender = sender;
+        _db = db;
+        _tenant = tenant;
+        _audience = audience;
+    }
+
+    private async Task<bool> CanManageAsync(CancellationToken ct)
+    {
+        var operatorId = Request.Headers["X-Operator-Id"].ToString();
+        if (string.IsNullOrWhiteSpace(operatorId)) return false;
+        return await _db.TenantAdminUsers.AsNoTracking().AnyAsync(x =>
+            x.TenantId == _tenant.RequireTenantId() && x.NormalizedUsername == operatorId.ToUpperInvariant()
+            && x.IsActive && x.Role == TenantUserRole.Admin, ct);
+    }
+
+    private IActionResult NotAllowed() => StatusCode(StatusCodes.Status403Forbidden,
+        new ProblemDetails { Title = "Acceso restringido", Detail = "Sólo un administrador activo puede gestionar estos mensajes." });
+
+    [HttpPost("recipients/search")]
+    public async Task<IActionResult> SearchRecipients([FromBody] SearchTargetedRecipientsRequest body, CancellationToken ct)
+    {
+        if (!await CanManageAsync(ct)) return NotAllowed();
+        if (body.Targeting is null)
+            return BadRequest(new ProblemDetails { Title = "Filtros de clientes", Detail = "Indica los filtros de búsqueda." });
+        try { return Ok(await _audience.BrowseTargetedAsync(body.Targeting, body.Page, body.PageSize, ct)); }
+        catch (ArgumentException ex) { return BadRequest(new ProblemDetails { Title = "Filtros de clientes", Detail = ex.Message }); }
+    }
 
     [HttpPost("preview")]
     [ProducesResponseType(typeof(CustomNotificationAudiencePreviewDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Preview([FromBody] PreviewCustomNotificationAudienceRequest body, CancellationToken ct)
     {
+        if (CustomNotificationCampaign.IsTargetedAudience(body.AudienceType) && !await CanManageAsync(ct)) return NotAllowed();
         var result = await _sender.Send(new PreviewCustomNotificationAudienceQuery(
             body.AudienceType,
             body.MinimumPoints,
             body.PointsExpiringDaysAhead,
-            body.SampleSize ?? 25), ct);
+            body.SampleSize ?? 25,
+            body.Targeting), ct);
 
         if (result.IsFailure)
             return BadRequest(new ProblemDetails { Title = "Preview de audiencia", Detail = result.Error });
@@ -69,6 +107,7 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] CustomNotificationCampaignRequest body, CancellationToken ct)
     {
+        if (CustomNotificationCampaign.IsTargetedAudience(body.AudienceType) && !await CanManageAsync(ct)) return NotAllowed();
         var result = await _sender.Send(new CreateCustomNotificationCampaignCommand(
             body.Name,
             body.Title,
@@ -79,7 +118,12 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
             body.PointsExpiringDaysAhead,
             body.ScheduledAtUtc,
             body.DisplayUntilUtc,
-            body.SendImmediately), ct);
+            body.SendImmediately,
+            body.Targeting,
+            body.ExpectedRecipients,
+            body.ExpectedAudienceHash,
+            body.RequestId,
+            Request.Headers["X-Operator-Id"].ToString()), ct);
 
         if (result.IsFailure)
             return BadRequest(new ProblemDetails { Title = "Crear campana personalizada", Detail = result.Error });
@@ -115,7 +159,10 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
         string AudienceType,
         int? MinimumPoints,
         int? PointsExpiringDaysAhead,
-        int? SampleSize);
+        int? SampleSize,
+        TargetedAudienceCriteria? Targeting = null);
+
+    public sealed record SearchTargetedRecipientsRequest(TargetedAudienceCriteria Targeting, int Page = 1, int PageSize = 25);
 
     public sealed record CustomNotificationCampaignRequest(
         string Name,
@@ -127,5 +174,9 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
         int? PointsExpiringDaysAhead,
         DateTime? ScheduledAtUtc,
         DateTime DisplayUntilUtc,
-        bool SendImmediately);
+        bool SendImmediately,
+        TargetedAudienceCriteria? Targeting = null,
+        int? ExpectedRecipients = null,
+        string? ExpectedAudienceHash = null,
+        string? RequestId = null);
 }

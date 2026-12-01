@@ -1024,7 +1024,10 @@ public sealed class TenantProvisioningTests
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddApplication();
-            services.AddInfrastructure(configuration, new TestHostEnvironment());
+            var hostEnvironment = new TestHostEnvironment();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddSingleton<IHostEnvironment>(hostEnvironment);
+            services.AddInfrastructure(configuration, hostEnvironment);
             if (nowUtc.HasValue)
             {
                 services.RemoveAll<IDateTimeProvider>();

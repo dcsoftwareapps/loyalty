@@ -5,6 +5,7 @@
 @using System.Globalization
 @using System.Net.Http.Json
 @using System.Security.Claims
+@using System.Text.Json
 @using LoyaltyCloud.Admin.Auth
 @using LoyaltyCloud.Admin.Services
 @using LoyaltyCloud.Application.Common.Interfaces
@@ -26,7 +27,7 @@
     <div>
         <h1>Mensajes personalizados</h1>
         <p class="kb-muted" style="margin-top:-8px;">
-            Envia o programa mensajes visibles en Apple Wallet y Google Wallet para audiencias con pase instalado.
+            Envía mensajes a clientes con tarjetas Apple Wallet registradas u objetos Google Wallet activos.
         </p>
     </div>
     <button class="kb-btn kb-btn--primary" @onclick="ToggleForm" disabled="@busy">
@@ -70,8 +71,10 @@
         <div class="kb-form-row kb-form-row--horizontal">
             <div style="flex:1;min-width:220px;">
                 <label for="audience-type">Audiencia</label>
-                <select id="audience-type" @bind="form.AudienceType">
+                <select id="audience-type" @bind="form.AudienceType" @bind:after="OnAudienceChanged">
                     <option value="@CustomNotificationCampaign.AudienceAllWalletUsers">Todos los clientes</option>
+                    <option value="@CustomNotificationCampaign.AudienceSelectedCustomers">Seleccionar clientes</option>
+                    <option value="@CustomNotificationCampaign.AudienceFilteredCustomers">Todos los que coincidan con filtros</option>
                     @foreach (var level in levelOptions)
                     {
                         <option value="@level.Name">Nivel minimo: @level.Name</option>
@@ -96,18 +99,116 @@
             }
         </div>
 
+        @if (CustomNotificationCampaign.IsTargetedAudience(form.AudienceType))
+        {
+            <div class="kb-card" style="margin:18px 0;padding:18px;">
+                <h3>Destinatarios</h3>
+                <p class="kb-muted">Solo recibirán mensajes los clientes elegibles con una tarjeta Wallet alcanzable. En STG, el modo QA puede incluir tarjetas sin consentimiento.</p>
+                <div class="kb-form-row kb-form-row--horizontal">
+                    <div><label for="recipient-search">Nombre o ID de tarjeta</label>
+                        <input id="recipient-search" @bind="filters.Search" placeholder="Buscar cliente" /></div>
+                    <div><label for="recipient-provider">Wallet</label>
+                        <select id="recipient-provider" @bind="filters.WalletProvider">
+                            <option value="">Cualquiera</option><option value="Apple">Apple</option><option value="Google">Google</option>
+                        </select></div>
+                    <div><label for="recipient-birthday">Cumpleaños</label>
+                        <select id="recipient-birthday" @bind="filters.BirthdayPeriod">
+                            <option value="">Cualquiera</option><option value="Today">Hoy</option>
+                            <option value="ThisWeek">Esta semana</option><option value="ThisMonth">Este mes</option>
+                            <option value="Range">Rango de día y mes</option>
+                        </select></div>
+                </div>
+                @if (filters.BirthdayPeriod == "Range")
+                {
+                    <div class="kb-form-row kb-form-row--horizontal">
+                        <div><label>Desde mes / día</label><input type="number" min="1" max="12" @bind="filters.BirthdayStartMonth" /><input type="number" min="1" max="31" @bind="filters.BirthdayStartDay" /></div>
+                        <div><label>Hasta mes / día</label><input type="number" min="1" max="12" @bind="filters.BirthdayEndMonth" /><input type="number" min="1" max="31" @bind="filters.BirthdayEndDay" /></div>
+                    </div>
+                }
+                <div class="kb-form-row kb-form-row--horizontal">
+                    <div><label for="registered-from">Registrado desde</label><input id="registered-from" type="date" @bind="filters.RegisteredFrom" /></div>
+                    <div><label for="registered-before">Registrado hasta</label><input id="registered-before" type="date" @bind="filters.RegisteredThrough" /></div>
+                    <div><label for="recipient-status">Estado</label><select id="recipient-status" @bind="filters.Status">
+                        <option value="">Cualquiera</option><option value="active">Activo</option><option value="inactive">Inactivo (solo consulta)</option>
+                    </select></div>
+                    <div><label for="recent-days">Registrado en últimos días</label><input id="recent-days" type="number" min="1" @bind="filters.RegisteredWithinDays" /></div>
+                    <div><label for="inactive-days">Sin actividad comercial por días</label><input id="inactive-days" type="number" min="1" @bind="filters.InactiveDays" /></div>
+                </div>
+                @if (programType == LoyaltyProgramType.Points)
+                {
+                    <div class="kb-form-row kb-form-row--horizontal">
+                        <div><label for="points-min">Puntos desde</label><input id="points-min" type="number" min="0" @bind="filters.MinimumPoints" /></div>
+                        <div><label for="points-max">Puntos hasta</label><input id="points-max" type="number" min="0" @bind="filters.MaximumPoints" /></div>
+                        <div><label for="level-filter">Nivel</label><select id="level-filter" @bind="filters.Level"><option value="">Cualquiera</option>
+                            @foreach (var level in levelOptions) { <option value="@level.Name">@level.Name</option> }
+                        </select></div>
+                    </div>
+                }
+                @if (programType == LoyaltyProgramType.Stamps)
+                {
+                    <div class="kb-form-row kb-form-row--horizontal">
+                        <div><label for="stamps-min">Sellos desde</label><input id="stamps-min" type="number" min="0" @bind="filters.MinimumStamps" /></div>
+                        <div><label for="stamps-max">Sellos hasta</label><input id="stamps-max" type="number" min="0" @bind="filters.MaximumStamps" /></div>
+                        <div><label for="stamps-left">Sellos faltantes</label><input id="stamps-left" type="number" min="0" @bind="filters.StampsRemaining" /></div>
+                        <div><label for="reward-filter">Recompensa disponible</label><select id="reward-filter" @bind="filters.AvailableReward">
+                            <option value="">Cualquiera</option><option value="yes">Sí</option><option value="no">No</option>
+                        </select></div>
+                    </div>
+                }
+                <div class="kb-actions-inline">
+                    <button class="kb-btn kb-btn--ghost" @onclick="ApplyFiltersAsync" disabled="@busy">Buscar clientes</button>
+                    @if (recipientPage is not null)
+                    {
+                        <span class="kb-muted">@recipientPage.TotalCustomers resultados · @selectedIds.Count seleccionados</span>
+                    }
+                </div>
+                @if (recipientPage is not null)
+                {
+                    <div class="kb-actions-inline" style="margin:12px 0;">
+                        <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="SelectVisible">Seleccionar esta página</button>
+                        <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="ClearSelection">Quitar selección</button>
+                        @if (selectedIds.Count > 0)
+                        {
+                            <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="UseSelected">Enviar solo a seleccionados (@selectedIds.Count)</button>
+                        }
+                        <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="UseAllFiltered">Enviar a todos los resultados del filtro</button>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="kb-table kb-table--compact"><thead><tr><th>Elegir</th><th>Cliente</th><th>Tarjeta</th><th>Programa</th><th>Progreso</th><th>Wallet</th><th>Estado</th></tr></thead><tbody>
+                        @foreach (var recipient in recipientPage.Customers)
+                        {
+                            <tr><td><input type="checkbox" checked="@selectedIds.Contains(recipient.CustomerId)" disabled="@(!CanSelect(recipient))" @onchange="@(e => ToggleRecipient(recipient.CustomerId, e.Value is true))" /></td>
+                                <td>@recipient.CustomerName</td><td>@recipient.SerialNumber</td><td>@recipient.ProgramType</td>
+                                <td>@(programType == LoyaltyProgramType.Stamps ? $"{recipient.CurrentStamps} sellos · faltan {recipient.StampsRemaining}" : $"{recipient.CurrentPoints} puntos · {recipient.Level}")</td>
+                                <td>@(recipient.AppleReachable ? "Apple registrado " : "")@(recipient.GoogleObjectActive ? "Google objeto activo" : "")</td>
+                                <td>@(recipient.IsActive ? recipientPage.ConsentBypassedForStaging ? "Elegible para QA (STG)" : recipient.MarketingOptedIn ? "Elegible" : "Sin consentimiento" : "Inactivo")</td></tr>
+                        }
+                        </tbody></table>
+                    </div>
+                    <div class="kb-actions-inline">
+                        <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="PreviousPageAsync" disabled="@(busy || recipientPage.Page <= 1)">Anterior</button>
+                        <span>Página @recipientPage.Page</span>
+                        <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="NextPageAsync" disabled="@(busy || recipientPage.Page * recipientPage.PageSize >= recipientPage.TotalCustomers)">Siguiente</button>
+                    </div>
+                }
+            </div>
+        }
+
         <div class="kb-form-row">
             <label for="display-until">Fecha de expiración</label>
             <input id="display-until" type="datetime-local" value="@form.DisplayUntilLocal" @onchange="OnDisplayUntilChanged" />
             <div class="kb-muted">Después de esta fecha, el mensaje dejará de mostrarse en las siguientes actualizaciones de Wallet.</div>
         </div>
 
-        <div class="kb-form-row">
-            <label class="kb-checkbox-row" for="schedule-delivery">
-                <input id="schedule-delivery" class="kb-checkbox" type="checkbox" @bind="form.ScheduleDelivery" />
-                <span>Programar envío</span>
-            </label>
-        </div>
+        @if (!CustomNotificationCampaign.IsTargetedAudience(form.AudienceType))
+        {
+            <div class="kb-form-row">
+                <label class="kb-checkbox-row" for="schedule-delivery">
+                    <input id="schedule-delivery" class="kb-checkbox" type="checkbox" @bind="form.ScheduleDelivery" />
+                    <span>Programar envío</span>
+                </label>
+            </div>
+        }
 
         @if (!form.SendImmediately)
         {
@@ -130,6 +231,10 @@
                 <div class="kb-muted" style="font-size:.78rem;text-transform:uppercase;">Audiencia</div>
                 <p style="font-size:1.25rem;font-weight:700;margin:4px 0 12px;">@($"{preview.TotalRecipients:N0} destinatarios")</p>
                 <div class="kb-actions-inline" style="gap:16px;">
+                    @if (CustomNotificationCampaign.IsTargetedAudience(form.AudienceType))
+                    {
+                        <span class="kb-muted">@($"Coinciden: {preview.MatchedCustomers:N0} · inactivos: {preview.ExcludedInactive:N0} · sin consentimiento: {preview.ExcludedNoConsent:N0}")</span>
+                    }
                     <span class="kb-muted">@($"Apple Wallet: {preview.AppleRecipients:N0}")</span>
                     <span class="kb-muted">@($"Google Wallet: {preview.GoogleRecipients:N0}")</span>
                     <span class="kb-muted">@($"Sin Wallet: {preview.ExcludedWithoutDeviceRegistration:N0}")</span>
@@ -154,7 +259,7 @@
                 <p class="kb-muted">@ConfirmationSummary</p>
                 <div class="kb-actions-inline">
                     <button class="kb-btn kb-btn--ghost" @onclick="CancelConfirmation" disabled="@busy">Cancelar</button>
-                    <button class="kb-btn kb-btn--primary" @onclick="CreateAsync" disabled="@busy">
+                    <button class="kb-btn kb-btn--primary" @onclick="CreateAsync" disabled="@(busy || preview?.TotalRecipients < 1)">
                         @(form.SendImmediately ? "Enviar mensaje" : "Programar mensaje")
                     </button>
                 </div>
@@ -181,6 +286,7 @@
                     <th>Creada</th>
                     <th>Nombre</th>
                     <th>Audiencia</th>
+                    <th>Creada por / filtros</th>
                     <th>Notificación / detalle</th>
                     <th>Estado</th>
                     <th>Métricas</th>
@@ -196,12 +302,48 @@
                         <strong>@campaign.Name</strong>
                     </td>
                     <td>@AudienceText(campaign.AudienceType)</td>
+                    <td class="kb-muted">
+                        <div>@DisplayText(campaign.CreatedByOperatorId)</div>
+                        <div>@DescribeTargeting(campaign.Targeting)</div>
+                    </td>
                     <td>
                         <strong>@campaign.ShortMessage</strong>
                         <div class="kb-muted kb-text-truncate" title="@campaign.LongMessage">@campaign.LongMessage</div>
                     </td>
                     <td><span class="@CampaignStatusClass(campaign.Status)">@CampaignStatusText(campaign.Status)</span></td>
-                    <td class="kb-muted">@($"{campaign.NotificationsSucceeded}/{campaign.IntendedRecipients} enviadas")</td>
+                    <td class="kb-muted">
+                        <div>@($"{campaign.NotificationsSucceeded}/{campaign.IntendedRecipients} tarjetas con canal aceptado")</div>
+                        <div>@($"{campaign.NotificationsFailed} fallidas · {Math.Max(0, campaign.IntendedRecipients - campaign.NotificationsSucceeded - campaign.NotificationsFailed)} pendientes o en proceso")</div>
+                        @if (campaign.AudienceSummary is not null || campaign.DeliverySummary is not null)
+                        {
+                            <details>
+                                <summary>Detalle de destinatarios y proveedores</summary>
+                                @if (campaign.AudienceSummary is { } audience)
+                                {
+                                    <div>@($"{audience.MatchedCustomers} clientes encontrados · {audience.EligibleCustomers} clientes elegibles")</div>
+                                    @if (campaign.Targeting?.CustomerIds is { } selectedCustomers)
+                                    {
+                                        <div>@($"{selectedCustomers.Count} clientes seleccionados")</div>
+                                    }
+                                    <div>@($"{audience.ExcludedInactive + audience.ExcludedNoConsent + audience.ExcludedNoWallet} clientes excluidos: {audience.ExcludedInactive} inactivos, {audience.ExcludedNoConsent} sin consentimiento, {audience.ExcludedNoWallet} sin Wallet alcanzable")</div>
+                                    <div>@($"Tarjetas elegibles: Apple {audience.AppleEligibleCards} · Google {audience.GoogleEligibleCards}")</div>
+                                }
+                                else
+                                {
+                                    <div>El resumen de audiencia no se guardó para esta campaña histórica.</div>
+                                }
+                                @if (campaign.DeliverySummary is { } delivery)
+                                {
+                                    <div>@($"Apple: {delivery.Apple.Cards} tarjetas · {delivery.Apple.AcceptedRequests} solicitudes APNs aceptadas · {delivery.Apple.FailedDeliveries} fallidas · {delivery.Apple.PendingDeliveries} pendientes · {delivery.Apple.CancelledDeliveries} canceladas")</div>
+                                    <div>@($"Google: {delivery.Google.Cards} objetos · {delivery.Google.AcceptedRequests} solicitudes aceptadas · {delivery.Google.FailedDeliveries} fallidas · {delivery.Google.PendingDeliveries} pendientes · {delivery.Google.CancelledDeliveries} canceladas")</div>
+                                    @foreach (var reason in delivery.Reasons)
+                                    {
+                                        <div>@($"{reason.Channel}: {reason.Count} · {reason.Reason}")</div>
+                                    }
+                                }
+                            </details>
+                        }
+                    </td>
                     <td>
                         <div class="kb-actions-inline">
                             @if (campaign.Status == CustomNotificationCampaignStatus.Scheduled)
@@ -228,6 +370,13 @@
     private List<CustomNotificationCampaignDto>? campaigns;
     private CustomNotificationAudiencePreviewDto? preview;
     private CustomMessageForm form = new();
+    private AudienceFilterForm filters = new();
+    private TargetedAudiencePageDto? recipientPage;
+    private readonly HashSet<Guid> selectedIds = new();
+    private LoyaltyProgramType programType;
+    private int recipientPageNumber = 1;
+    private string? confirmedFormSnapshot;
+    private string? requestId;
     private IReadOnlyList<TenantLoyaltyLevelDto> levelOptions = [];
     private readonly List<string> validationErrors = new();
     private string? successMsg;
@@ -240,6 +389,9 @@
     {
         form = CustomMessageForm.CreateDefault(Dates);
         levelOptions = await TenantLevels.GetActiveLevelsAsync();
+        var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (Guid.TryParse(auth.User.FindFirstValue(AdminClaimTypes.TenantId), out var tenantId))
+            programType = (await Tenants.GetByIdAsync(tenantId))?.ProgramType ?? LoyaltyProgramType.Points;
         await LoadAsync();
     }
 
@@ -264,12 +416,122 @@
         }
     }
 
+    private TargetedAudienceCriteria BuildBrowseCriteria() => new(
+        Search: string.IsNullOrWhiteSpace(filters.Search) ? null : filters.Search.Trim(),
+        RegisteredFromUtc: filters.RegisteredFrom.HasValue
+            ? Dates.LocalDateTimeToUtc(filters.RegisteredFrom.Value.Date) : null,
+        RegisteredBeforeUtc: filters.RegisteredThrough.HasValue
+            ? Dates.LocalDateTimeToUtc(filters.RegisteredThrough.Value.Date.AddDays(1)) : null,
+        IsActive: filters.Status switch { "active" => true, "inactive" => false, _ => null },
+        WalletProvider: filters.WalletProvider switch
+        {
+            "Apple" => DigitalWalletProvider.Apple,
+            "Google" => DigitalWalletProvider.Google,
+            _ => null
+        },
+        MinimumPoints: programType == LoyaltyProgramType.Points ? filters.MinimumPoints : null,
+        MaximumPoints: programType == LoyaltyProgramType.Points ? filters.MaximumPoints : null,
+        Level: programType == LoyaltyProgramType.Points && !string.IsNullOrWhiteSpace(filters.Level) ? filters.Level : null,
+        MinimumStamps: programType == LoyaltyProgramType.Stamps ? filters.MinimumStamps : null,
+        MaximumStamps: programType == LoyaltyProgramType.Stamps ? filters.MaximumStamps : null,
+        StampsRemaining: programType == LoyaltyProgramType.Stamps ? filters.StampsRemaining : null,
+        HasAvailableReward: programType == LoyaltyProgramType.Stamps ? filters.AvailableReward switch
+        {
+            "yes" => true, "no" => false, _ => null
+        } : null,
+        InactiveDays: filters.InactiveDays,
+        RegisteredWithinDays: filters.RegisteredWithinDays,
+        BirthdayPeriod: string.IsNullOrWhiteSpace(filters.BirthdayPeriod) ? null : filters.BirthdayPeriod,
+        BirthdayStartMonth: filters.BirthdayPeriod == "Range" ? filters.BirthdayStartMonth : null,
+        BirthdayStartDay: filters.BirthdayPeriod == "Range" ? filters.BirthdayStartDay : null,
+        BirthdayEndMonth: filters.BirthdayPeriod == "Range" ? filters.BirthdayEndMonth : null,
+        BirthdayEndDay: filters.BirthdayPeriod == "Range" ? filters.BirthdayEndDay : null);
+
+    private TargetedAudienceCriteria BuildTargeting() =>
+        form.AudienceType == CustomNotificationCampaign.AudienceSelectedCustomers
+            ? new TargetedAudienceCriteria(CustomerIds: selectedIds.Order().ToArray())
+            : BuildBrowseCriteria();
+
+    private string CurrentFormSnapshot() => JsonSerializer.Serialize(new
+    {
+        form.AudienceType, form.ShortMessage, form.LongMessage, form.SendImmediately,
+        form.ScheduledAtUtc, form.DisplayUntilUtc,
+        Targeting = CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? BuildTargeting() : null
+    });
+
+    private async Task SearchRecipientsAsync()
+    {
+        busy = true;
+        errorMsg = null;
+        confirmSend = false;
+        try
+        {
+            var result = await Api.PostAsJsonAsync<SearchTargetedRecipientsRequest, TargetedAudiencePageDto>(
+                "api/custom-notification-campaigns/recipients/search",
+                new SearchTargetedRecipientsRequest(BuildBrowseCriteria(), recipientPageNumber, 25));
+            if (result.IsFailure) errorMsg = result.Error;
+            else recipientPage = result.Value;
+        }
+        finally { busy = false; }
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        recipientPageNumber = 1;
+        await SearchRecipientsAsync();
+    }
+
+    private void ToggleRecipient(Guid id, bool selected)
+    {
+        confirmSend = false;
+        if (selected)
+        {
+            if (selectedIds.Count >= 500)
+                errorMsg = "Puedes seleccionar hasta 500 clientes por campaña.";
+            else selectedIds.Add(id);
+        }
+        else selectedIds.Remove(id);
+    }
+
+    private void SelectVisible()
+    {
+        if (recipientPage is null) return;
+        foreach (var recipient in recipientPage.Customers)
+            if (selectedIds.Count < 500 && CanSelect(recipient)) selectedIds.Add(recipient.CustomerId);
+        confirmSend = false;
+    }
+
+    private void ClearSelection() { selectedIds.Clear(); confirmSend = false; }
+    private bool CanSelect(TargetedAudienceCustomerDto recipient) =>
+        recipient.IsActive && (recipient.MarketingOptedIn || recipientPage?.ConsentBypassedForStaging == true) &&
+        (recipient.AppleReachable || recipient.GoogleObjectActive);
+    private void OnAudienceChanged()
+    {
+        if (CustomNotificationCampaign.IsTargetedAudience(form.AudienceType)) form.ScheduleDelivery = false;
+        confirmSend = false;
+    }
+
+    private void UseSelected() { form.AudienceType = CustomNotificationCampaign.AudienceSelectedCustomers; OnAudienceChanged(); }
+    private void UseAllFiltered()
+    {
+        if (filters.Status == "inactive") { errorMsg = "Los clientes inactivos solo pueden consultarse; no pueden recibir campañas."; return; }
+        if (!filters.HasFilter) { errorMsg = "Elige al menos un filtro antes de seleccionar todos sus resultados."; return; }
+        form.AudienceType = CustomNotificationCampaign.AudienceFilteredCustomers;
+        OnAudienceChanged();
+    }
+
+    private async Task PreviousPageAsync() { recipientPageNumber--; await SearchRecipientsAsync(); }
+    private async Task NextPageAsync() { recipientPageNumber++; await SearchRecipientsAsync(); }
+
     private void ToggleForm()
     {
         showForm = !showForm;
         successMsg = null;
         errorMsg = null;
         confirmSend = false;
+        recipientPage = null;
+        selectedIds.Clear();
+        filters = new AudienceFilterForm();
         validationErrors.Clear();
     }
 
@@ -280,14 +542,20 @@
 
         await LoadPreviewAsync();
 
-        if (errorMsg is null)
+        if (errorMsg is null && preview?.TotalRecipients > 0)
+        {
+            confirmedFormSnapshot = CurrentFormSnapshot();
+            requestId = Guid.NewGuid().ToString("N");
             confirmSend = true;
+        }
     }
 
     private void CancelConfirmation()
     {
         confirmSend = false;
         preview = null;
+        confirmedFormSnapshot = null;
+        requestId = null;
     }
 
     private async Task LoadPreviewAsync()
@@ -304,7 +572,8 @@
                     form.AudienceType,
                     CustomNotificationCampaign.IsMinimumPointsAudience(form.AudienceType) ? form.MinimumPoints : null,
                     CustomNotificationCampaign.IsPointsExpiringAudience(form.AudienceType) ? form.PointsExpiringDaysAhead : null,
-                    25));
+                    25,
+                    CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? BuildTargeting() : null));
 
             if (result.IsFailure)
             {
@@ -324,6 +593,12 @@
     {
         if (!ValidateForm())
             return;
+        if (confirmedFormSnapshot != CurrentFormSnapshot())
+        {
+            errorMsg = "Cambiaste el mensaje o la audiencia. Revisa los destinatarios y confirma de nuevo.";
+            confirmSend = false;
+            return;
+        }
 
         busy = true;
         errorMsg = null;
@@ -346,7 +621,11 @@
                     CustomNotificationCampaign.IsPointsExpiringAudience(form.AudienceType) ? form.PointsExpiringDaysAhead : null,
                     form.SendImmediately ? null : form.ScheduledAtUtc,
                     form.DisplayUntilUtc,
-                    form.SendImmediately));
+                    form.SendImmediately,
+                    CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? BuildTargeting() : null,
+                    CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? preview?.TotalRecipients : null,
+                    CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? preview?.AudienceHash : null,
+                    CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? requestId : null));
 
             if (result.IsFailure)
             {
@@ -354,8 +633,13 @@
                 return;
             }
 
-            successMsg = form.SendImmediately ? "Mensaje enviado." : "Mensaje programado.";
+            successMsg = CustomNotificationCampaign.IsTargetedAudience(form.AudienceType)
+                ? "Audiencia guardada. El envío se procesará en segundo plano."
+                : form.SendImmediately ? "Mensaje enviado." : "Mensaje programado.";
             form = CustomMessageForm.CreateDefault(Dates);
+            filters = new AudienceFilterForm();
+            selectedIds.Clear();
+            recipientPage = null;
             preview = null;
             confirmSend = false;
             showForm = false;
@@ -433,6 +717,8 @@
 
         if (form.DisplayUntilUtc <= DateTime.UtcNow)
             validationErrors.Add("La fecha límite de visualización debe ser futura.");
+        if (CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) && !form.SendImmediately)
+            validationErrors.Add("Las campañas segmentadas solo se pueden enviar ahora.");
         if (!form.SendImmediately && !form.ScheduledAtUtc.HasValue)
             validationErrors.Add("La fecha de envío es obligatoria para mensajes programados.");
         if (!form.SendImmediately && form.ScheduledAtUtc.HasValue && form.ScheduledAtUtc.Value <= DateTime.UtcNow)
@@ -448,6 +734,12 @@
             validationErrors.Add("Los puntos mínimos deben ser cero o mayores.");
         if (CustomNotificationCampaign.IsPointsExpiringAudience(form.AudienceType) && form.PointsExpiringDaysAhead.GetValueOrDefault() <= 0)
             validationErrors.Add("Los días de expiración deben ser mayores a cero.");
+        if (form.AudienceType == CustomNotificationCampaign.AudienceSelectedCustomers && selectedIds.Count == 0)
+            validationErrors.Add("Selecciona al menos un cliente.");
+        if (form.AudienceType == CustomNotificationCampaign.AudienceFilteredCustomers && !filters.HasFilter)
+            validationErrors.Add("Elige al menos un filtro. Para todos los clientes usa la opción correspondiente.");
+        if (form.AudienceType == CustomNotificationCampaign.AudienceFilteredCustomers && filters.Status == "inactive")
+            validationErrors.Add("Los clientes inactivos solo pueden consultarse; no pueden recibir campañas.");
 
         return validationErrors.Count == 0;
     }
@@ -477,6 +769,26 @@
 
     private string FormatDateTime(DateTime value) => Dates.DateTime(value);
     private static string DisplayText(string? value) => string.IsNullOrWhiteSpace(value) ? "No disponible" : value;
+    private static string DescribeTargeting(TargetedAudienceCriteria? criteria)
+    {
+        if (criteria is null) return "Audiencia histórica";
+        if (criteria.CustomerIds is { Count: > 0 }) return $"{criteria.CustomerIds.Count} clientes seleccionados";
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(criteria.Search)) parts.Add($"Búsqueda: {criteria.Search}");
+        if (criteria.WalletProvider.HasValue) parts.Add($"Wallet: {criteria.WalletProvider}");
+        if (!string.IsNullOrWhiteSpace(criteria.BirthdayPeriod)) parts.Add($"Cumpleaños: {criteria.BirthdayPeriod}");
+        if (criteria.RegisteredFromUtc.HasValue) parts.Add("Fecha de registro");
+        if (criteria.RegisteredBeforeUtc.HasValue) parts.Add("Fecha límite de registro");
+        if (criteria.IsActive.HasValue) parts.Add(criteria.IsActive.Value ? "Activos" : "Inactivos");
+        if (criteria.RegisteredWithinDays.HasValue) parts.Add($"Altas: {criteria.RegisteredWithinDays} días");
+        if (criteria.InactiveDays.HasValue) parts.Add($"Inactividad: {criteria.InactiveDays} días");
+        if (criteria.MinimumPoints.HasValue || criteria.MaximumPoints.HasValue) parts.Add($"Puntos: {criteria.MinimumPoints ?? 0}–{criteria.MaximumPoints?.ToString() ?? "∞"}");
+        if (!string.IsNullOrWhiteSpace(criteria.Level)) parts.Add($"Nivel: {criteria.Level}");
+        if (criteria.MinimumStamps.HasValue || criteria.MaximumStamps.HasValue) parts.Add("Rango de sellos");
+        if (criteria.StampsRemaining.HasValue) parts.Add($"Faltan: {criteria.StampsRemaining} sellos");
+        if (criteria.HasAvailableReward.HasValue) parts.Add(criteria.HasAvailableReward.Value ? "Con recompensa" : "Sin recompensa");
+        return parts.Count == 0 ? "Sin filtros" : string.Join(" · ", parts);
+    }
     private string ConfirmationSummary =>
         preview is null
             ? $"Audiencia: {AudienceText(form.AudienceType)}."
@@ -486,6 +798,7 @@
 
     private static bool IsKnownAudience(string audienceType) =>
         CustomNotificationCampaign.IsAllWalletUsersAudience(audienceType) ||
+        CustomNotificationCampaign.IsTargetedAudience(audienceType) ||
         CustomNotificationCampaign.IsMinimumPointsAudience(audienceType) ||
         CustomNotificationCampaign.IsPointsExpiringAudience(audienceType);
 
@@ -493,6 +806,10 @@
     {
         if (CustomNotificationCampaign.IsAllWalletUsersAudience(audienceType))
             return "Todos los clientes";
+        if (audienceType == CustomNotificationCampaign.AudienceSelectedCustomers)
+            return "Clientes seleccionados";
+        if (audienceType == CustomNotificationCampaign.AudienceFilteredCustomers)
+            return "Clientes filtrados";
         if (CustomNotificationCampaign.IsMinimumPointsAudience(audienceType))
             return "Puntos minimos";
         if (CustomNotificationCampaign.IsPointsExpiringAudience(audienceType))
@@ -599,7 +916,39 @@
         string AudienceType,
         int? MinimumPoints,
         int? PointsExpiringDaysAhead,
-        int? SampleSize);
+        int? SampleSize,
+        TargetedAudienceCriteria? Targeting = null);
+
+    private sealed record SearchTargetedRecipientsRequest(TargetedAudienceCriteria Targeting, int Page, int PageSize);
+
+    private sealed class AudienceFilterForm
+    {
+        public string Search { get; set; } = string.Empty;
+        public string WalletProvider { get; set; } = string.Empty;
+        public string BirthdayPeriod { get; set; } = string.Empty;
+        public int? BirthdayStartMonth { get; set; }
+        public int? BirthdayStartDay { get; set; }
+        public int? BirthdayEndMonth { get; set; }
+        public int? BirthdayEndDay { get; set; }
+        public DateTime? RegisteredFrom { get; set; }
+        public DateTime? RegisteredThrough { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public int? RegisteredWithinDays { get; set; }
+        public int? InactiveDays { get; set; }
+        public int? MinimumPoints { get; set; }
+        public int? MaximumPoints { get; set; }
+        public string Level { get; set; } = string.Empty;
+        public int? MinimumStamps { get; set; }
+        public int? MaximumStamps { get; set; }
+        public int? StampsRemaining { get; set; }
+        public string AvailableReward { get; set; } = string.Empty;
+        public bool HasFilter => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrWhiteSpace(WalletProvider)
+            || !string.IsNullOrWhiteSpace(BirthdayPeriod) || RegisteredFrom.HasValue || RegisteredThrough.HasValue
+            || !string.IsNullOrWhiteSpace(Status)
+            || RegisteredWithinDays.HasValue || InactiveDays.HasValue || MinimumPoints.HasValue
+            || MaximumPoints.HasValue || !string.IsNullOrWhiteSpace(Level) || MinimumStamps.HasValue
+            || MaximumStamps.HasValue || StampsRemaining.HasValue || !string.IsNullOrWhiteSpace(AvailableReward);
+    }
 
     private sealed record CustomNotificationCampaignRequest(
         string Name,
@@ -611,7 +960,11 @@
         int? PointsExpiringDaysAhead,
         DateTime? ScheduledAtUtc,
         DateTime DisplayUntilUtc,
-        bool SendImmediately);
+        bool SendImmediately,
+        TargetedAudienceCriteria? Targeting = null,
+        int? ExpectedRecipients = null,
+        string? ExpectedAudienceHash = null,
+        string? RequestId = null);
 
     private enum CustomMessageSendMode
     {

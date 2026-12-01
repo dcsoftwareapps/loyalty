@@ -19,6 +19,17 @@ internal sealed class CreateCustomNotificationCampaignValidator : AbstractValida
         RuleFor(x => x.AudienceType)
             .MustAsync((audienceType, ct) => IsValidAudienceTypeAsync(audienceType, levels, ct))
             .WithMessage("AudienceType debe ser una audiencia soportada o un nivel activo del tenant actual.");
+        RuleFor(x => x.Targeting).NotNull()
+            .When(x => CustomNotificationCampaign.IsTargetedAudience(x.AudienceType));
+        RuleFor(x => x.Targeting).Null()
+            .When(x => !CustomNotificationCampaign.IsTargetedAudience(x.AudienceType));
+        RuleFor(x => x.ExpectedRecipients).GreaterThan(0)
+            .When(x => CustomNotificationCampaign.IsTargetedAudience(x.AudienceType));
+        RuleFor(x => x.RequestId).NotEmpty().MaximumLength(100)
+            .When(x => CustomNotificationCampaign.IsTargetedAudience(x.AudienceType));
+        RuleFor(x => x.SendImmediately).Equal(true)
+            .When(x => CustomNotificationCampaign.IsTargetedAudience(x.AudienceType))
+            .WithMessage("Las campañas segmentadas solo se pueden enviar ahora.");
         RuleFor(x => x.MinimumPoints)
             .GreaterThanOrEqualTo(0)
             .When(x => CustomNotificationCampaign.IsMinimumPointsAudience(x.AudienceType));
@@ -59,6 +70,7 @@ internal sealed class CreateCustomNotificationCampaignValidator : AbstractValida
 
         var value = audienceType.Trim();
         if (CustomNotificationCampaign.IsAllWalletUsersAudience(value) ||
+            CustomNotificationCampaign.IsTargetedAudience(value) ||
             CustomNotificationCampaign.IsMinimumPointsAudience(value) ||
             CustomNotificationCampaign.IsPointsExpiringAudience(value))
             return true;

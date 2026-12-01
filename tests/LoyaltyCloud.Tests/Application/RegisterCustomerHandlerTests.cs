@@ -56,7 +56,8 @@ public class RegisterCustomerHandlerTests
             (uow ?? NoOpUnitOfWork()).Object,
             NullLogger<RegisterCustomerHandler>.Instance,
             programs.Object,
-            new Mock<IStampProgramService>().Object);
+            new Mock<IStampProgramService>().Object,
+            new Mock<IMarketingConsentWriter>().Object);
     }
 
     // =========================================================================

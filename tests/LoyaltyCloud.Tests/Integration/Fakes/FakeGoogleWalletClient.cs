@@ -14,6 +14,8 @@ public sealed class FakeGoogleWalletClient : IGoogleWalletClient
     public List<GoogleGiftCardObjectData> GiftCardObjects { get; } = new();
     public List<GoogleWalletMessageCall> Messages { get; } = new();
     public string? FailingObjectId { get; set; }
+    public string? TransientFailingObjectId { get; set; }
+    public DateTime? TransientRetryAfterUtc { get; set; }
     public Func<GoogleStampWalletObjectData, Task>? BeforeStampObjectUpdateAsync { get; set; }
 
     public Task EnsureLoyaltyClassAsync(GoogleWalletClassData walletClass, CancellationToken ct = default)
@@ -59,6 +61,8 @@ public sealed class FakeGoogleWalletClient : IGoogleWalletClient
 
     public Task AddMessageAsync(string objectId, string header, string body, string messageId, CancellationToken ct = default)
     {
+        if (string.Equals(objectId, TransientFailingObjectId, StringComparison.Ordinal))
+            throw new GoogleWalletTransientException(429, TransientRetryAfterUtc);
         if (string.Equals(objectId, FailingObjectId, StringComparison.Ordinal))
             throw new InvalidOperationException("Google Wallet object unavailable.");
         Messages.Add(new GoogleWalletMessageCall(objectId, header, body, messageId));
