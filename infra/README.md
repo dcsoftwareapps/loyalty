@@ -1,5 +1,16 @@
 # LoyaltyCloud Staging Infrastructure
 
+> Framework phase, 2026-12-01: source now targets .NET 10 LTS, with validation
+> pending. No infrastructure implementation/resource change is included.
+> Runtime defaults and detection below still target .NET 9 and are historical;
+> they must be revised before deploying migrated binaries. See
+> [../docs/NET10_MIGRATION.md](../docs/NET10_MIGRATION.md).
+>
+> Approved future design (not implemented): shared Linux B1 plan, separate Linux
+> API/Admin, SQL Basic 5 DTU/2 GB, West US 3, dedicated STG Storage/Key Vault,
+> default hostnames, demo-puntos/demo-sellos with Admin/Cashier each, one SuperAdmin,
+> and disposable application data. Existing scripts/Bicep are not yet that design.
+
 This folder contains the operational scripts for creating a fully isolated
 LoyaltyCloud STAGING environment with PowerShell + Azure CLI.
 

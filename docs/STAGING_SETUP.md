@@ -1,5 +1,16 @@
 # LoyaltyCloud STG Setup
 
+> 2026-12-01: historical infrastructure/runbook below. The source migration to
+> .NET 10 is implemented but NOT validated or deployed. Existing .NET 9 runtime
+> commands/defaults must not be used for migrated binaries. See
+> [NET10_MIGRATION.md](NET10_MIGRATION.md).
+>
+> Approved future STG (not implemented): one shared Linux B1 plan, separate Linux
+> API/Admin, SQL Basic 5 DTU/2 GB in West US 3, dedicated STG Storage/Key Vault,
+> default Azure hostnames, demo-puntos and demo-sellos with Admin/Cashier accounts
+> each, and one SuperAdmin. All application data is disposable; no database
+> preservation/restore workflow. No Azure resources were changed in this phase.
+
 Este documento reconstruye el procedimiento real seguido para crear el ambiente STG de LoyaltyCloud. No es una guia generica: refleja los recursos, scripts, comandos finales, ajustes y problemas encontrados durante la preparacion del ambiente.
 
 ## 1. Objetivo
