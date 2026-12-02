@@ -1,6 +1,65 @@
 # LoyaltyCloud - AI Handoff
 
-Last updated: 2026-10-01
+Last updated: 2026-12-01
+
+## 2026-12-01 — real Wallet STG external-input foundation
+
+- Latest developer results: all backend projects compile Release; Cashier Android
+  compiles Debug. Prior migration changes committed/pushed to feature/dotnet10-upgrade
+  per developer (not agent-verified). Automated tests and runtime remain pending;
+  developer will create PR only after reconstructed STG validation.
+- STG was deleted. Approved: real Apple/Google Wallet only, disposable data, default
+  Azure hostnames, external credentials outside repo, no automatic Production copy
+  and no permanent Azure credential-retention infrastructure.
+- Added infra/stg-secret-input.ps1 and infra/validate-stg-secret-input.ps1: Windows
+  PowerShell 7.4+ DPAPI input adapter/offline preflight. No input execution or Azure
+  calls performed. Syntax parsing only found no errors. See STAGING_SECRET_INPUT.md.
+- Existing secret names/formats are reused. Historical configure-stg-secrets.ps1
+  uploader still needs --file/redacted-error hardening and strict target guards
+  before automation; copy-apple-wallet-secrets-to-stg.ps1 must not be called.
+- Next: developer prepares dedicated external credentials, reviews/runs offline
+  validator; then approve uploader/provisioning phase. No full Bicep or seed here.
+
+## Historical migration iteration results (superseded by latest status above)
+
+## 2026-12-01 — .NET 10 LTS migration (validation pending)
+
+- Common/Domain/Application/Infrastructure/API/Admin/Tools/Tests target net10.0.
+- Framework packages and local dotnet-ef align to 10.0.15; Swashbuckle 10.3.1
+  supports OpenAPI 2.x; Test SDK is 18.0.1; Pkcs is serviced to 10.0.15.
+- Cashier project, platforms, signing, branding, versions and URLs are unchanged.
+- No business code, entities, migrations, snapshot or deployment scripts changed.
+- Developer validation: EF tool/package restore succeeded after corrections;
+  Azure.Identity conflict resolved and NuGet.org audit clean with ImageSharp 3.2.0.
+  Common/Domain/Application compiled for .NET 10. Infrastructure failed on 3.2.0
+  build-time license enforcement, consequently blocking API/Admin. Agent executed
+  no Git/restore/build/tests, Azure commands, migrations or deployment.
+- Restore follow-up: Azure.Identity 1.13.1 -> 1.17.1 fixes the SqlClient minimum;
+  ImageSharp 3.2.0 was attempted, then reverted ONLY to 3.1.11 at developer request.
+  Removed only Infrastructure's three redundant Configuration/Options/Http
+  references, guaranteed by its existing Microsoft.AspNetCore.App framework.
+- Image processing/auth code is unchanged. All other migration changes remain.
+  Six ImageSharp advisories/warnings return intentionally and must not be suppressed.
+  Earlier clean audit is historical; separate security/licensing feature in ROADMAP.
+  Repeat restore/audit and blocked builds after rollback; overall validation pending.
+- See [NET10_MIGRATION.md](NET10_MIGRATION.md) for commands, risks and prerequisites.
+- The future STG design is approved but NOT implemented: one Linux B1 plan,
+  separate Linux API/Admin, SQL Basic 5 DTU/2 GB, West US 3, dedicated Storage/KV,
+  default hostnames, demo-puntos and demo-sellos with administrator/cashier each,
+  and one SuperAdmin. No data preservation or database restoration requirement.
+- Next: developer validates restore/build/test/model compatibility and Android.
+- Latest developer results AFTER rollback: Release builds Common, Domain,
+  Application, Infrastructure, API and Tools succeeded. Admin failed RZ1015 in
+  Scan.razor:16. The attempted @_ fix also failed RZ1015/CS0103; the previous
+  escaped-identifier explanation is withdrawn. The directive now uses the property
+  DashboardReadService. Scan had no references to injected _ outside the directive;
+  no use sites/discards changed. IDashboardReadService and Scoped DI are unchanged.
+- Admin rebuild is PENDING, not validated. BL0008 in Login:61/PlatformLogin:52
+  comes from [SupplyParameterFromForm] Input = new(); possible null overwrite on
+  POST is documented, not fixed. No login/auth or ImageSharp changes in this step.
+  Production needs .NET 10 runtime readiness before any later deployment.
+
+## Previous handoff (historical, 2026-10-01)
 
 Branch: `feature/stamps-wallet-prototype`
 

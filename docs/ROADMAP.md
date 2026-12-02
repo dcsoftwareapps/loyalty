@@ -2,6 +2,56 @@
 
 ## Estado Actual
 
+### 2026-12-01 — .NET 10 LTS: implementado, validacion pendiente
+
+- Estado mas reciente confirmado por developer: TODOS los proyectos backend
+  compilan Release y Cashier Android compila Debug. Cambios de migracion subidos
+  a feature/dotnet10-upgrade; sin comandos Git del agente. Los bloqueos de build
+  narrados abajo son historicos. Tests/runtime pendientes; PR despues de QA STG.
+- Fase 2 de STG completada. El perfil externo con secretos DPAPI y credenciales
+  reales superó el preflight local. Ver [STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md).
+  Wallet Apple/Google reales obligatorios; sin copia PROD ni recursos permanentes
+  para preservar credenciales. Aprovisionamiento, carga segura y seed pendientes
+  de su primera ejecución en STG.
+
+- Frameworks de servidor, librerias, Tools y Tests migrados a net10.0; Cashier
+  conserva su configuracion .NET 10 de Android/iOS/Windows y publicacion.
+- EF Core/ASP.NET Core/Microsoft.Extensions actualizados, tooling EF local alineado.
+- Sin cambios funcionales, de esquema o migraciones; el agente no ejecuto builds/tests.
+- Pendientes: restore, compilacion, pruebas, comparacion del modelo EF, auditoria
+  NuGet y regresion manual. No marcar esta fase como validada hasta recibir resultados.
+- Developer confirmo restore correcto, conflicto Azure.Identity resuelto, auditoria
+  NuGet.org limpia con ImageSharp 3.2.0 y builds Common/Domain/Application correctos.
+- Infrastructure fallo por licencia requerida durante build de ImageSharp 3.2.0;
+  API/Admin quedaron bloqueados. Se revierte SOLO ImageSharp a 3.1.11 por decision
+  explicita; se conservan Azure.Identity 1.17.1 y los demas cambios de migracion.
+- Los seis avisos de seguridad regresan intencionalmente, sin supresion. La auditoria
+  limpia anterior no aplica al grafo actual. Remediacion separada en TODO.
+- Developer confirmo tras rollback builds Release correctos de Common, Domain,
+  Application, Infrastructure, API y Tools. Admin fallo RZ1015 en Scan.razor:16.
+- Intento @_ fallo RZ1015/CS0103; se corrige la explicacion anterior y se usa la
+  propiedad convencional DashboardReadService. No habia referencias a _ fuera de
+  la directiva; tipo, registro y lifetime se conservan. Rebuild Admin confirmado.
+- BL0008 Login:61/PlatformLogin:52: posible modelo de formulario null tras POST;
+  documentado, sin cambios de login ni autenticacion en esta fase.
+- Pendientes: auditoria con avisos ImageSharp esperados, pruebas,
+  modelo EF y regresiones. Migracion NO validada completamente.
+- Detalle y comandos: [NET10_MIGRATION.md](NET10_MIGRATION.md).
+- Fase 3 de STG completada como definición Bicep modular y compilada localmente.
+  Incluye Linux B1 compartido, API/Admin .NET 10, SQL Basic 5 DTU/2 GB, West US 3,
+  Storage y Key Vault dedicados. Ver [STAGING_SETUP.md](STAGING_SETUP.md#phase-3--bicep-definition).
+  Quedan pendientes el aprovisionamiento, la carga segura de secretos, las migraciones,
+  la publicación y el QA de las integraciones remotas.
+- Fase 4 de STG implementada en Tools con `initialize-stg-demo --confirm-stg`.
+  Inicializa Demo Puntos y Demo Sellos con Admin y Cashier de forma transaccional
+  e idempotente. SuperAdmin conserva su configuración existente. Ejecución y
+  validación funcional pendientes en STG. Ver [STAGING_SETUP.md](STAGING_SETUP.md#phase-4--demo-initialization).
+- Fase 5 de STG implementada en `scripts/azure`. Incluye creación, despliegue,
+  consulta y eliminación protegida, con checkpoint DPAPI y recuperación explícita
+  de Key Vault. Sintaxis y comprobaciones offline completadas. Primera ejecución
+  en Azure, readiness funcional y QA pendientes. Ver
+  [STAGING_SETUP.md](STAGING_SETUP.md#phase-5--stg-lifecycle-scripts).
+
 LoyaltyCloud esta en RC1 / UAT real.
 
 La base activa de produccion/UAT es `LoyaltyCloudFree`.
@@ -101,6 +151,22 @@ La base activa de produccion/UAT es `LoyaltyCloudFree`.
 - Validar deploy Admin Windows con `Compress-Archive`.
 
 ## TODO
+
+### Feature separada pendiente: seguridad y licenciamiento de ImageSharp
+
+- Version actual 3.1.11, retenida para minimizar la migracion .NET 10.
+- Avisos conocidos: GHSA-gwg2-r3hj-4w44, GHSA-j3p4-wp97-rph4,
+  GHSA-j9gm-c75j-xc9q, GHSA-jjfr-hcj7-qf5w, GHSA-v76p-62qx-wwq2,
+  GHSA-wmxv-xphr-5c9g. Mantener warnings visibles; no declarar grafo libre de vulnerabilidades.
+- 3.2.0 excluye esos rangos, pero introdujo enforcement de licencia en build,
+  confirmado por el developer. Revisar licenciamiento legitimo/entitlement,
+  obligaciones existentes y configuracion soportada, o evaluar una biblioteca alternativa.
+  No eludir controles de licencia ni reemplazar la biblioteca en esta fase.
+- Validar Wallet Points/Stamps, branding/logos, QR, PNG/transparencia, dimensiones,
+  variantes @2x/@3x, aspect ratio, resize/crop, calidad, check/grayscale de rewards,
+  imagenes de passes y generacion/actualizacion de paquetes Apple Wallet.
+- Criterios: decision de licencia/biblioteca aprobada, compilacion/auditoria y
+  regresiones automatizadas/visuales satisfactorias, sin cambios economicos.
 
 - Stamps: validar integracion/fisica Apple Wallet y uploads Blob antes de release. ProgramType/provisioning, configuracion versionada/ciclo/welcome, motor/API/idempotencia, Cashier Web/MAUI, identidad estable de recompensas, assets/Admin visual y proyeccion Apple productiva estan implementados en feature/stamps-wallet-prototype. Google Wallet Stamps, notificaciones automaticas y reportes siguen pendientes. /stamps separa reglas versionadas de imagenes actuales; Gift Cards sigue independiente. Migraciones aun no aplicadas a STG/PROD.
 - Terminar pagos recurrentes

@@ -1,5 +1,265 @@
 # LoyaltyCloud STG Setup
 
+> 2026-12-01: historical infrastructure/runbook below. The source migration to
+> .NET 10 backend Release and Android Debug compilation are developer-confirmed;
+> tests/runtime/STG validation remain pending. Existing .NET 9 runtime
+> commands/defaults must not be used for migrated binaries. See
+> [NET10_MIGRATION.md](NET10_MIGRATION.md).
+>
+> Phase 3 defines the disposable STG infrastructure in Bicep. STG is currently
+> absent. Phase 4 defines the demo initialization command. Application publication
+> and live validation belong to later phases.
+
+## Phase 3 — Bicep definition
+
+[infra/staging/main.bicep](../infra/staging/main.bicep) is the subscription-scope
+entry point. It defines `rg-loyaltycloud-stg` in `westus3`, a shared Linux B1 plan
+(`asp-loyaltycloud-stg-01`), `loyaltycloud-api-stg-01` and
+`loyaltycloud-admin-linux-stg-01` on .NET 10, `sql-loyaltycloud-stg-01` with
+`LoyaltyCloudStg` (provisioned Basic, 5 DTU, 2 GB),
+`stloyaltycloudstg01` (Standard LRS, private `passes` container) and
+`kv-loyaltycloud-stg-01` (Standard, RBAC). Tags identify the application,
+environment, disposable lifecycle and Bicep ownership. App Service uses the
+default Azure domains, HTTPS, TLS 1.2 minimum for the site and SCM, disabled FTPS
+and Always On. Admin enables WebSockets and session affinity.
+
+Required parameters: the STG SQL administrator login and a secure password
+(`sqlAdministratorLogin`, `sqlAdministratorPassword`), the `apple` object
+(`passTypeIdentifier`, `teamIdentifier`, `organizationName`) and the
+`googleWallet` object (`issuerId`, `classSuffix`, `objectIdPrefix`,
+`programName`, `issuerName`, `logoUri`). Use a public HTTPS image reachable by
+Google for `GoogleWallet.LogoUri`. Take Wallet metadata from the profile validated by
+[the offline preflight](STAGING_SECRET_INPUT.md). Pass the SQL password through
+the future provisioning workflow's secure parameter handling and reuse it for an
+existing environment. The future workflow must verify the intended subscription
+and tenant, and confirm name availability or ownership as STG before deployment.
+
+Both apps use Staging, real Wallet implementations, the STG API Apple callback,
+and the Linux STG Admin origin for Google Wallet. Google identifiers come from
+the preflight-validated STG prefixes. API uses that same Admin origin for CORS
+and consumes `CashierAuth:SigningKey`. Admin uses the STG API and its own public
+base URL, plus the SuperAdmin credentials. Stripe is disabled and SMTP credentials
+are absent. Enabling QA payment or email tests requires explicit test settings.
+Billing email additionally requires enablement in `BillingSettings`.
+
+Both app identities are system-assigned and receive **Key Vault Secrets User**
+on the dedicated vault. The .NET configuration provider enumerates secrets at
+startup, and Apple reads its existing `kbeauty-*` secrets directly through the
+SDK. Versionless App Service references cover SQL, Blob, the shared Admin API
+secret, Google service-account JSON, the API Cashier key
+(`loyaltycloud-cashier-auth-signing-key`) and Admin's SuperAdmin settings. Blob
+keeps Shared Key support for the current connection-string/SAS contract. The
+templates neither write secrets nor retrieve Storage keys. The later uploader
+must populate the references and allow for RBAC propagation before publishing.
+
+SQL uses the public endpoint with TLS 1.2 minimum and one firewall rule per
+current outbound IP of either app. Rules use each IP as both endpoints.
+An empty App Service IP list grants no access. The template excludes the broad
+Azure-services exception. Reconcile obsolete
+`stg-app-*` rules if the outbound IPs change, since incremental deployment does
+not remove stale rules. For a later migration, add a temporary single-IP rule for
+the approved runner's public egress and remove it immediately afterward,
+including on failure. Verify the effective firewall and app connectivity before
+running migrations or publishing.
+
+Key Vault soft-delete retains its globally unique name for 90 days. Purge
+protection prevents early purge. If the name is reserved by a deleted vault,
+verify the deleted vault belongs to this STG environment and recover it
+explicitly before deploying, or wait for retention to expire. Recovery does not
+restore the former role assignments. Reapply Bicep RBAC to the current identities
+and reconcile the secrets, refreshing any references to recreated SQL or
+Storage. There is no automatic recovery or purge.
+
+Local lint and compilation passed with Bicep CLI 0.45.15. Azure deployment,
+default hostnames, runtime availability, effective permissions, the firewall and
+Apple/Google integration remain to be validated during provisioning and QA.
+
+## Phase 4 — Demo initialization
+
+After STG is provisioned, the schema is migrated and the runner is temporarily
+allowed through the SQL firewall, run the following from the repository root:
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Staging'
+dotnet run --project src/LoyaltyCloud.Tools -- initialize-stg-demo --confirm-stg
+```
+
+`--confirm-stg` is required and is the only command argument. The command rejects
+environment values other than `Staging`, including a conflicting
+`ASPNETCORE_ENVIRONMENT`. It reads SQL only from the process variable
+`LOYALTYCLOUD_STG_SQL_CONNECTION_STRING`. The runner must inject the resolved STG
+connection string for SQL authentication from the STG vault. The command accepts
+only `sql-loyaltycloud-stg-01.database.windows.net` and `LoyaltyCloudStg`,
+rebuilds the connection with TLS and certificate validation, and checks the
+server and database reported by SQL before querying or writing demo data.
+The command loads neither application settings files nor a Key Vault provider.
+
+Inject the following secrets into the child process environment via the
+automation runner's secret store. Keep them out of arguments, shell transcripts,
+logs and checked-in files. Remove the process variables after use.
+
+| Variable | Purpose |
+| --- | --- |
+| `LOYALTYCLOUD_STG_DEMO_PUNTOS_ADMIN_PASSWORD` | Create `admin` in `demo-puntos` |
+| `LOYALTYCLOUD_STG_DEMO_PUNTOS_CASHIER_PASSWORD` | Create `cajero` in `demo-puntos` |
+| `LOYALTYCLOUD_STG_DEMO_SELLOS_ADMIN_PASSWORD` | Create `admin` in `demo-sellos` |
+| `LOYALTYCLOUD_STG_DEMO_SELLOS_CASHIER_PASSWORD` | Create `cajero` in `demo-sellos` |
+| `SuperAdmin__Username`, `SuperAdmin__PasswordHash` | Resolved platform settings from the same STG vault secrets that Admin references |
+
+New demo users require the existing minimum of eight password characters.
+SuperAdmin remains configuration-backed. The command checks for both resolved
+settings and leaves them and the Admin sign-in flow intact. Verify the actual
+SuperAdmin login during QA.
+
+The command provisions **Demo Puntos** (`demo-puntos`, Points) and
+**Demo Sellos** (`demo-sellos`, Stamps) with the standard onboarding defaults.
+Both get `admin` and `cajero` through the existing tenant provisioning and staff
+services. Only normal initial configuration and levels are created, with no
+sample customers, cards, transactions, rewards, gift cards or campaigns.
+Demo Sellos is ready for staff sign-in and configuration. Activating its stamp
+program later through Admin requires a final-stamp reward under the existing rules.
+
+Both tenants are handled in one SQL transaction. Repeated runs create missing
+tenants or users and preserve existing active matches, including their passwords,
+settings and trial dates. Password variables for existing users are optional.
+Conflicts in tenant name, slug, program, active status, or required username or
+role abort the transaction with a sanitized diagnostic. Exit codes are `0` for
+success, `1` for a conflict or operational failure, and `2` for rejected startup
+inputs. Functional validation is pending until STG is available.
+
+## Phase 5 — STG lifecycle scripts
+
+Run from the repository root in PowerShell 7.4+ on Windows. Use the same
+Windows account and machine that prepared the DPAPI profile. Sign in to
+Azure CLI and select the approved AzureCloud subscription before running
+these commands. Supply its subscription and tenant IDs explicitly. The
+operator needs permissions for subscription-scope Bicep and app identity RBAC
+assignments, STG resource administration, and secret list/get/set on the STG
+vault. Use access scoped to STG. Install Bicep CLI, the .NET 10 SDK and `tar`,
+and restore the repo's local `dotnet-ef` tool before provisioning.
+
+```powershell
+$subscription = '<approved STG subscription GUID>'
+$tenant = '<approved STG tenant GUID>'
+$runnerIp = '<operator public IPv4 egress>'
+
+$qaAdmin = Read-Host 'QA admin password' -AsSecureString
+$qaCashier = Read-Host 'QA cashier password' -AsSecureString
+& ./scripts/azure/Create-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -RunnerIp $runnerIp -QaAdminPassword $qaAdmin -QaCashierPassword $qaCashier
+pwsh -NoProfile -File ./scripts/azure/Get-StagingStatus.ps1 -SubscriptionId $subscription -TenantId $tenant
+pwsh -NoProfile -File ./scripts/azure/Deploy-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -ApplyMigrations -RunnerIp $runnerIp
+pwsh -NoProfile -File ./scripts/azure/Remove-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant
+```
+
+Create, Deploy and Remove accept `-Profile`, which defaults to
+`C:\LoyaltyCloud-STG\profile.json`. Use one operator/runner at a time.
+The lock protects concurrent runs sharing the local protected directory.
+Supply the two QA passwords only for a fresh Create. Resume or rebuild with
+the existing checkpoint and omit the password arguments. Update a legacy
+checkpoint in the live environment before deleting it for rebuild.
+
+- **Create** runs the Wallet preflight before Azure writes, checks names,
+  runtime and vault reservation, and applies the STG Bicep. It seeds the
+  vault, waits for reference resolution, migrates, initializes both demos
+  and publishes. A rerun reuses the local checkpoint and verifies the
+  existing vault values. Existing infrastructure without the checkpoint
+  is rejected.
+- **Deploy** requires an existing, labeled STG and the confirmed checkpoint.
+  Use `-SchemaUnchanged` for a release explicitly confirmed compatible with
+  the current schema. Use `-ApplyMigrations` for pending migrations.
+  `-InitializeDemo` can be combined with either mode. `-RunnerIp` is required
+  for migrations or demo initialization. Build the Release .NET 10 Linux
+  framework-dependent projects and package with `tar -a -c -f` before
+  stopping both apps. Wait for both to stop before touching SQL. Upload both
+  ZIPs through SCM with automatic restart disabled, then start the apps.
+  A migration, seed or ZIP failure never triggers an automatic restart.
+- **Status** reads ARM state and Key Vault reference resolution without
+  reading secret values. The Admin login page and the expected method
+  rejection on API's public join route are HTTP probes. They do not test
+  database readiness, auth or Wallet integration.
+- **Remove** lists and validates the full resource IDs, tags and approved
+  inventory. Unexpected resources, SQL rules, databases, slots or Blob
+  containers block removal. Confirm by typing the exact group ID shown.
+  The script rechecks inventory, requests group deletion, waits for it and
+  reports vault soft-delete. It leaves local credentials and external Wallet
+  objects in place.
+
+### Protected checkpoint and QA access
+
+`qa-staging.clixml` lives beside the profile in its user-only directory.
+The checkpoint binds values to the approved subscription and tenant and stores
+secret fields as DPAPI `SecureString` values. SQL, Storage, the Admin API
+secret and the Cashier signing key are generated or obtained once per required
+resource lifecycle. The operator supplies two QA passwords: one for SuperAdmin
+and both tenant admins, and one for both cashiers. SuperAdmin uses Tools'
+`hash-password` command, and the demo initializer uses the normal staff hashes.
+Wallet values come from the phase 2 reader. Vault writes use `--file` in a
+user-only work directory. Bicep receives the SQL password in a protected local
+parameter file. Both files are removed in `finally`. Credentials for EF and
+Tools are passed via a temporary process environment, never command arguments.
+
+To use one QA password, open a private PowerShell session with clipboard
+history/sync and transcription disabled. Select only the needed field, paste
+into the intended STG login, then clear the clipboard:
+
+```powershell
+$store = Import-Clixml -LiteralPath 'C:\LoyaltyCloud-STG\qa-staging.clixml'
+$field = 'QaAdminPassword' # or QaCashierPassword
+try {
+    [Net.NetworkCredential]::new('', $store[$field]).Password | Set-Clipboard
+    $null = Read-Host 'Paste into the STG login, then press Enter to clear the clipboard'
+} finally {
+    Set-Clipboard -Value ''
+    Remove-Variable store
+}
+```
+
+SuperAdmin and tenant admins use `admin`. Cashiers use
+`cajero` in their respective demo tenant. Individual values can also be
+passed as `SecureString` directly to a local consumer.
+
+To update an existing STG explicitly, use the same prompts as above and run:
+
+```powershell
+& ./scripts/azure/Set-StagingQaCredentials.ps1 -SubscriptionId $subscription -TenantId $tenant -RunnerIp $runnerIp -QaAdminPassword $qaAdmin -QaCashierPassword $qaCashier
+```
+
+The script builds Tools locally, changes the four existing demo accounts in one
+SQL transaction, and updates only the two SuperAdmin secrets. It refreshes the
+Key Vault references and restarts Admin. There are no application deployments
+or schema changes. A failed update retains its protected pending checkpoint.
+Retry the same command without the two password parameters to resume. Normal
+deployments never change existing passwords.
+
+### Recovery and partial failure
+
+The temporary single-IP SQL rule is removed in `finally`. If removal cannot
+be confirmed, use the reported rule name to remove that exact rule in Azure
+before retrying. After an interrupted credential upload, inspect only the
+approved vault and reconcile missing values with the original checkpoint
+and input profile. The scripts stop on a mixed, disabled or inconsistent
+secret set. Never discard the checkpoint to force regeneration.
+
+After confirmed group deletion, pass `-Rebuild` to Create with the prior
+checkpoint. If the vault name is reserved, add `-RecoverDeletedVault`.
+Recovery requires the deleted vault's original resource ID, region and STG
+tags to match. Bicep reapplies RBAC. When the old vault is recovered, only the
+connection strings for the recreated SQL and Storage are replaced. SQL gets a
+new password. The remaining secrets are kept. An unknown deleted vault blocks
+recovery. Wait for retention expiry or resolve its ownership separately.
+
+If EF or demo initialization fails, the apps stay stopped and no schema
+downgrade is attempted. Correct the cause and retry with the same release and
+checkpoint. If Azure rejects ZIP deployment to a stopped site's SCM endpoint,
+the scripts stop rather than starting old binaries against the new schema.
+Confirm this path on the first live STG run. HTTP probes and reference
+resolution are the automated gates. Full readiness would require an approved
+application change and is deferred to QA.
+
+## Historical runbook
+
+The inventory and commands below describe the previous STG environment.
+
 Este documento reconstruye el procedimiento real seguido para crear el ambiente STG de LoyaltyCloud. No es una guia generica: refleja los recursos, scripts, comandos finales, ajustes y problemas encontrados durante la preparacion del ambiente.
 
 ## 1. Objetivo
