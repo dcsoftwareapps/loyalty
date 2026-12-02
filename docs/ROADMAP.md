@@ -40,7 +40,11 @@
   Incluye Linux B1 compartido, API/Admin .NET 10, SQL Basic 5 DTU/2 GB, West US 3,
   Storage y Key Vault dedicados. Ver [STAGING_SETUP.md](STAGING_SETUP.md#phase-3--bicep-definition).
   Quedan pendientes el aprovisionamiento, la carga segura de secretos, las migraciones,
-  los usuarios/tenants demo, la publicación y el QA de las integraciones remotas.
+  la publicación y el QA de las integraciones remotas.
+- Fase 4 de STG implementada en Tools con `initialize-stg-demo --confirm-stg`.
+  Inicializa Demo Puntos y Demo Sellos con Admin y Cashier de forma transaccional
+  e idempotente. SuperAdmin conserva su configuración existente. Ejecución y
+  validación funcional pendientes en STG. Ver [STAGING_SETUP.md](STAGING_SETUP.md#phase-4--demo-initialization).
 
 LoyaltyCloud esta en RC1 / UAT real.
 

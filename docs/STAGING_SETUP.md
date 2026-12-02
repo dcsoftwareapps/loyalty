@@ -7,7 +7,8 @@
 > [NET10_MIGRATION.md](NET10_MIGRATION.md).
 >
 > Phase 3 defines the disposable STG infrastructure in Bicep. STG is currently
-> absent. Demo tenants, accounts and application publication belong to later phases.
+> absent. Phase 4 defines the demo initialization command. Application publication
+> and live validation belong to later phases.
 
 ## Phase 3 — Bicep definition
 
@@ -71,6 +72,59 @@ Storage. There is no automatic recovery or purge.
 Local lint and compilation passed with Bicep CLI 0.45.15. Azure deployment,
 default hostnames, runtime availability, effective permissions, the firewall and
 Apple/Google integration remain to be validated during provisioning and QA.
+
+## Phase 4 — Demo initialization
+
+After STG is provisioned, the schema is migrated and the runner is temporarily
+allowed through the SQL firewall, run the following from the repository root:
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Staging'
+dotnet run --project src/LoyaltyCloud.Tools -- initialize-stg-demo --confirm-stg
+```
+
+`--confirm-stg` is required and is the only command argument. The command rejects
+environment values other than `Staging`, including a conflicting
+`ASPNETCORE_ENVIRONMENT`. It reads SQL only from the process variable
+`LOYALTYCLOUD_STG_SQL_CONNECTION_STRING`. The runner must inject the resolved STG
+connection string for SQL authentication from the STG vault. The command accepts
+only `sql-loyaltycloud-stg-01.database.windows.net` and `LoyaltyCloudStg`,
+rebuilds the connection with TLS and certificate validation, and checks the
+server and database reported by SQL before querying or writing demo data.
+The command loads neither application settings files nor a Key Vault provider.
+
+Inject the following secrets into the child process environment via the
+automation runner's secret store. Keep them out of arguments, shell transcripts,
+logs and checked-in files. Remove the process variables after use.
+
+| Variable | Purpose |
+| --- | --- |
+| `LOYALTYCLOUD_STG_DEMO_PUNTOS_ADMIN_PASSWORD` | Create `admin` in `demo-puntos` |
+| `LOYALTYCLOUD_STG_DEMO_PUNTOS_CASHIER_PASSWORD` | Create `cajero` in `demo-puntos` |
+| `LOYALTYCLOUD_STG_DEMO_SELLOS_ADMIN_PASSWORD` | Create `admin` in `demo-sellos` |
+| `LOYALTYCLOUD_STG_DEMO_SELLOS_CASHIER_PASSWORD` | Create `cajero` in `demo-sellos` |
+| `SuperAdmin__Username`, `SuperAdmin__PasswordHash` | Resolved platform settings from the same STG vault secrets that Admin references |
+
+New demo users require the existing minimum of eight password characters.
+SuperAdmin remains configuration-backed. The command checks for both resolved
+settings and leaves them and the Admin sign-in flow intact. Verify the actual
+SuperAdmin login during QA.
+
+The command provisions **Demo Puntos** (`demo-puntos`, Points) and
+**Demo Sellos** (`demo-sellos`, Stamps) with the standard onboarding defaults.
+Both get `admin` and `cajero` through the existing tenant provisioning and staff
+services. Only normal initial configuration and levels are created, with no
+sample customers, cards, transactions, rewards, gift cards or campaigns.
+Demo Sellos is ready for staff sign-in and configuration. Activating its stamp
+program later through Admin requires a final-stamp reward under the existing rules.
+
+Both tenants are handled in one SQL transaction. Repeated runs create missing
+tenants or users and preserve existing active matches, including their passwords,
+settings and trial dates. Password variables for existing users are optional.
+Conflicts in tenant name, slug, program, active status, or required username or
+role abort the transaction with a sanitized diagnostic. Exit codes are `0` for
+success, `1` for a conflict or operational failure, and `2` for rejected startup
+inputs. Functional validation is pending until STG is available.
 
 ## Historical runbook
 

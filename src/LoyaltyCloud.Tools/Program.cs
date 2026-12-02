@@ -12,6 +12,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 var command = args.FirstOrDefault();
+if (string.Equals(command, "initialize-stg-demo", StringComparison.OrdinalIgnoreCase))
+{
+    return await StagingDemoCommand.RunAsync(args.Skip(1).ToArray());
+}
+
 if (string.Equals(command, "stamps-wallet-prototype", StringComparison.OrdinalIgnoreCase))
 {
     var prototypeArgs = ParseArgs(args.Skip(1));
@@ -213,6 +218,8 @@ static void PrintUsage()
 {
     Console.WriteLine("""
     Uso:
+      dotnet run --project src/LoyaltyCloud.Tools -- initialize-stg-demo --confirm-stg
+
       dotnet run --project src/LoyaltyCloud.Tools -- stamps-wallet-prototype
 
       set LOYALTYCLOUD_PROVISION_ADMIN_PASSWORD=<password>
@@ -234,7 +241,7 @@ static void PrintUsage()
     """);
 }
 
-file sealed class ToolHostEnvironment : IHostEnvironment
+internal sealed class ToolHostEnvironment : IHostEnvironment
 {
     public ToolHostEnvironment(string environmentName, string contentRootPath)
     {
