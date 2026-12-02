@@ -1,7 +1,8 @@
 # LoyaltyCloud STG Setup
 
 > 2026-12-01: historical infrastructure/runbook below. The source migration to
-> .NET 10 is implemented but NOT validated or deployed. Existing .NET 9 runtime
+> .NET 10 backend Release and Android Debug compilation are developer-confirmed;
+> tests/runtime/STG validation remain pending. Existing .NET 9 runtime
 > commands/defaults must not be used for migrated binaries. See
 > [NET10_MIGRATION.md](NET10_MIGRATION.md).
 >
@@ -10,6 +11,13 @@
 > default Azure hostnames, demo-puntos and demo-sellos with Admin/Cashier accounts
 > each, and one SuperAdmin. All application data is disposable; no database
 > preservation/restore workflow. No Azure resources were changed in this phase.
+
+Current preparation: [STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md) documents
+the implemented external DPAPI input/offline validator. Real Apple and Google
+Wallet are mandatory. No inputs have been executed by the agent, no Azure was
+accessed, and no automatic Production secret copying is permitted. The old secret
+uploader is not yet hardened for automatic reuse. Prior live-resource inventory
+below is historical: the developer has confirmed STG was deleted.
 
 Este documento reconstruye el procedimiento real seguido para crear el ambiente STG de LoyaltyCloud. No es una guia generica: refleja los recursos, scripts, comandos finales, ajustes y problemas encontrados durante la preparacion del ambiente.
 

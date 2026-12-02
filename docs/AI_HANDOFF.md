@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-01
 
+## 2026-12-01 — real Wallet STG external-input foundation
+
+- Latest developer results: all backend projects compile Release; Cashier Android
+  compiles Debug. Prior migration changes committed/pushed to feature/dotnet10-upgrade
+  per developer (not agent-verified). Automated tests and runtime remain pending;
+  developer will create PR only after reconstructed STG validation.
+- STG was deleted. Approved: real Apple/Google Wallet only, disposable data, default
+  Azure hostnames, external credentials outside repo, no automatic Production copy
+  and no permanent Azure credential-retention infrastructure.
+- Added infra/stg-secret-input.ps1 and infra/validate-stg-secret-input.ps1: Windows
+  PowerShell 7.4+ DPAPI input adapter/offline preflight. No input execution or Azure
+  calls performed. Syntax parsing only found no errors. See STAGING_SECRET_INPUT.md.
+- Existing secret names/formats are reused. Historical configure-stg-secrets.ps1
+  uploader still needs --file/redacted-error hardening and strict target guards
+  before automation; copy-apple-wallet-secrets-to-stg.ps1 must not be called.
+- Next: developer prepares dedicated external credentials, reviews/runs offline
+  validator; then approve uploader/provisioning phase. No full Bicep or seed here.
+
+## Historical migration iteration results (superseded by latest status above)
+
 ## 2026-12-01 — .NET 10 LTS migration (validation pending)
 
 - Common/Domain/Application/Infrastructure/API/Admin/Tools/Tests target net10.0.

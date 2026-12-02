@@ -4,8 +4,10 @@ This document defines the simple STG and PROD release process for LoyaltyCloud.
 
 ## .NET 10 release prerequisite — 2026-12-01
 
-The repository migration to .NET 10 LTS/EF Core 10 is implemented, NOT validated
-or deployed. Follow [NET10_MIGRATION.md](NET10_MIGRATION.md) for separate API,
+The repository migration to .NET 10 LTS/EF Core 10 has developer-confirmed backend
+Release and Android Debug compilation. Tests/runtime remain unvalidated; no deployment
+is claimed. Migration changes are committed/pushed to feature/dotnet10-upgrade per
+developer; PR follows reconstructed STG QA. Follow [NET10_MIGRATION.md](NET10_MIGRATION.md) for separate API,
 Admin, Tools, test and Android validation. Production and STG must have a
 compatible .NET 10 ASP.NET Core runtime before receiving migrated framework-dependent
 packages. No Azure/runtime setting has been changed by this work.
@@ -27,10 +29,15 @@ Domain, Application, Infrastructure, API and Tools succeeded. Admin failed RZ101
 at Scan.razor:16. The attempted @_ spelling also failed RZ1015/CS0103; the previous
 explanation is withdrawn. The conventional property DashboardReadService is now
 used, with no _ use sites found to update. The service type/registration/Scoped
-lifetime are unchanged. A successful Admin rebuild is not yet confirmed.
+lifetime are unchanged. A successful Admin Release rebuild is now developer-confirmed.
 BL0008 warnings on the two login form models remain unchanged and require separate
 runtime regression review; no authentication changes are included. See the focused
 migration document for risk details. Overall release validation remains incomplete.
+
+STG external-input preparation is implemented separately, without provisioning:
+[STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md). Require real Apple/Google Wallet
+and offline input validation before future Azure creation. No Production copying
+or permanent credential-retention resources; existing uploader still needs hardening.
 
 The current stable PROD release is:
 

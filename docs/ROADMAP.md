@@ -4,6 +4,15 @@
 
 ### 2026-12-01 — .NET 10 LTS: implementado, validacion pendiente
 
+- Estado mas reciente confirmado por developer: TODOS los proyectos backend
+  compilan Release y Cashier Android compila Debug. Cambios de migracion subidos
+  a feature/dotnet10-upgrade; sin comandos Git del agente. Los bloqueos de build
+  narrados abajo son historicos. Tests/runtime pendientes; PR despues de QA STG.
+- Fundacion de entradas STG implementada, ejecucion pendiente: perfil externo y
+  secretos DPAPI, validacion offline sin Azure. Ver STAGING_SECRET_INPUT.md.
+  Wallet Apple/Google reales obligatorios; sin copia PROD ni recursos permanentes
+  para preservar credenciales. Provisioning, uploader seguro y seed aun pendientes.
+
 - Frameworks de servidor, librerias, Tools y Tests migrados a net10.0; Cashier
   conserva su configuracion .NET 10 de Android/iOS/Windows y publicacion.
 - EF Core/ASP.NET Core/Microsoft.Extensions actualizados, tooling EF local alineado.
@@ -21,10 +30,10 @@
   Application, Infrastructure, API y Tools. Admin fallo RZ1015 en Scan.razor:16.
 - Intento @_ fallo RZ1015/CS0103; se corrige la explicacion anterior y se usa la
   propiedad convencional DashboardReadService. No habia referencias a _ fuera de
-  la directiva; tipo, registro y lifetime se conservan. Rebuild Admin PENDIENTE.
+  la directiva; tipo, registro y lifetime se conservan. Rebuild Admin confirmado.
 - BL0008 Login:61/PlatformLogin:52: posible modelo de formulario null tras POST;
   documentado, sin cambios de login ni autenticacion en esta fase.
-- Pendientes: auditoria con avisos ImageSharp esperados, rebuild Admin, pruebas,
+- Pendientes: auditoria con avisos ImageSharp esperados, pruebas,
   modelo EF y regresiones. Migracion NO validada completamente.
 - Detalle y comandos: [NET10_MIGRATION.md](NET10_MIGRATION.md).
 - Fase futura aprobada, NO implementada: STG desechable con Linux B1 compartido,

@@ -4,6 +4,16 @@ Last updated: 2026-12-01
 
 ## .NET 10 migration — implementation, validation pending
 
+Latest developer-confirmed status supersedes historical blockers below: all backend
+projects compile in Release and Cashier Android compiles in Debug. Framework changes
+were committed/pushed to feature/dotnet10-upgrade (developer report; no agent Git).
+Automated tests/runtime validation remain pending; PR follows reconstructed STG QA.
+Previous STG was deleted. Real Apple AND Google Wallet are required, no simulation.
+External credentials must come from outside the repo; no automatic Production copy
+or permanent Azure credential-retention resource. New offline DPAPI input adapter:
+[STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md). It is implemented but NOT run;
+resource provisioning, secure uploader integration and demo seeding remain future work.
+
 Server, shared libraries, Tools and Tests now target .NET 10 LTS; EF Core and
 framework-related packages are aligned to 10.0.15. Cashier's existing .NET 10
 platform/publication configuration is unchanged. SDK selection and a local
@@ -20,7 +30,8 @@ Common, Domain, Application, Infrastructure, API and Tools. Admin failed RZ1015
 at Scan.razor:16. The attempted @_ correction also failed (RZ1015/CS0103), contrary
 to the previous explanation. The property is now named DashboardReadService;
 inspection found no _ use sites to update. Service type, registration and Scoped
-lifetime remain unchanged. Admin rebuild is not yet validated.
+lifetime remain unchanged. The developer has now confirmed Admin Release compilation;
+the compilation failures above are historical, not current blockers.
 Login.razor:61 and PlatformLogin.razor:52 BL0008 form model initializers can be
 overwritten with null on POST; documented as runtime risk, unchanged in this scope.
 

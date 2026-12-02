@@ -1,10 +1,11 @@
 # .NET 10 LTS migration
 
 Date: 2026-12-01. Status: framework migration partially validated by developer;
-ImageSharp-only rollback and minimal Scan Razor correction implemented; remaining
-validation PENDING. After rollback, developer confirmed successful Release builds
-of Common, Domain, Application, Infrastructure, API and Tools. Admin failed with
-RZ1015 at Scan.razor:16; the correction below is NOT yet build-validated.
+all backend projects now compile in Release, including Admin after the final Scan
+identifier correction. Cashier Android compiles in Debug. These are developer
+results; the agent ran no builds. Changes committed/pushed to feature/dotnet10-upgrade
+per developer; tests/runtime remain PENDING and PR awaits reconstructed STG QA.
+The RZ1015/CS0103 and license failures below are historical migration iterations.
 Developer confirmed restore success, resolved Azure.Identity conflict, a NuGet.org
 audit with no vulnerable packages for the graph containing ImageSharp 3.2.0, and
 successful net10.0 builds of Common, Domain and Application. Infrastructure failed
@@ -37,7 +38,7 @@ the directive, so no use sites or discard expressions needed changing. The servi
 type and existing AddScoped<IDashboardReadService, DashboardReadService>
 registration in Infrastructure/DependencyInjection.cs remain unchanged. Only the
 injected property is renamed; the injection is retained and no page behavior is
-refactored. Admin compilation remains unverified until developer confirmation.
+refactored. Developer has now confirmed successful Admin Release compilation.
 
 Non-blocking BL0008 warnings remain unchanged:
 
@@ -341,10 +342,11 @@ Azure.Identity conflict resolved; NuGet.org audit clean for the 3.2.0 graph;
 Common/Domain/Application built for .NET 10. The initial Infrastructure failure on
 3.2.0 licensing is historical: AFTER rollback developer confirmed Release builds
 of Common/Domain/Application/Infrastructure/API/Tools. Admin failed on RZ1015;
-its syntax-only correction is implemented but a successful rebuild is still
-PENDING. BL0008 login warnings are documented, not fixed. Post-rollback audit
+its final conventional-identifier correction is now developer-confirmed by a
+successful Release build. All backend Release builds and Android Debug compilation
+are confirmed. BL0008 login warnings are documented, not fixed. Post-rollback audit
 (six ImageSharp warnings expected), tests, EF model comparison, Linux startup and
-Android behavior also remain pending. No successful Admin build is claimed.
+Android runtime behavior also remain pending. No automated test or runtime pass is claimed.
 
 - Admin/SuperAdmin login, logout, tenant-aware redirects, cookie expiry and role restrictions.
 - Cashier login, remembered session, token refresh, tenant isolation and logout confirmation.

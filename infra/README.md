@@ -11,6 +11,19 @@
 > default hostnames, demo-puntos/demo-sellos with Admin/Cashier each, one SuperAdmin,
 > and disposable application data. Existing scripts/Bicep are not yet that design.
 
+## External credentials: offline foundation
+
+See [STAGING_SECRET_INPUT.md](../docs/STAGING_SECRET_INPUT.md). New
+`validate-stg-secret-input.ps1 -Path <external-profile>` performs offline validation
+only. `stg-secret-input.ps1` is the reusable reader (its returned Secrets dictionary
+must never be logged). Windows PowerShell 7.4+/DPAPI; inputs must remain outside
+the repository with restricted NTFS ACLs. No additional modules or Azure resources.
+Real Apple/Google Wallet are required; do not call the historical Production-copy
+script. Existing configure-stg-secrets.ps1 needs uploader hardening before automatic
+reuse. Full Bicep/provisioning/seed are not implemented. No agent Azure commands,
+builds, restores, tests or deployments executed. Developer confirmed all backend
+Release and Android Debug builds; tests/runtime validation remain pending.
+
 This folder contains the operational scripts for creating a fully isolated
 LoyaltyCloud STAGING environment with PowerShell + Azure CLI.
 
