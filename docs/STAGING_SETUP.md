@@ -6,18 +6,75 @@
 > commands/defaults must not be used for migrated binaries. See
 > [NET10_MIGRATION.md](NET10_MIGRATION.md).
 >
-> Approved future STG (not implemented): one shared Linux B1 plan, separate Linux
-> API/Admin, SQL Basic 5 DTU/2 GB in West US 3, dedicated STG Storage/Key Vault,
-> default Azure hostnames, demo-puntos and demo-sellos with Admin/Cashier accounts
-> each, and one SuperAdmin. All application data is disposable; no database
-> preservation/restore workflow. No Azure resources were changed in this phase.
+> Phase 3 defines the disposable STG infrastructure in Bicep. STG is currently
+> absent. Demo tenants, accounts and application publication belong to later phases.
 
-Current preparation: [STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md) documents
-the implemented external DPAPI input/offline validator. Real Apple and Google
-Wallet are mandatory. No inputs have been executed by the agent, no Azure was
-accessed, and no automatic Production secret copying is permitted. The old secret
-uploader is not yet hardened for automatic reuse. Prior live-resource inventory
-below is historical: the developer has confirmed STG was deleted.
+## Phase 3 — Bicep definition
+
+[infra/staging/main.bicep](../infra/staging/main.bicep) is the subscription-scope
+entry point. It defines `rg-loyaltycloud-stg` in `westus3`, a shared Linux B1 plan
+(`asp-loyaltycloud-stg-01`), `loyaltycloud-api-stg-01` and
+`loyaltycloud-admin-linux-stg-01` on .NET 10, `sql-loyaltycloud-stg-01` with
+`LoyaltyCloudStg` (provisioned Basic, 5 DTU, 2 GB),
+`stloyaltycloudstg01` (Standard LRS, private `passes` container) and
+`kv-loyaltycloud-stg-01` (Standard, RBAC). Tags identify the application,
+environment, disposable lifecycle and Bicep ownership. App Service uses the
+default Azure domains, HTTPS, TLS 1.2 minimum for the site and SCM, disabled FTPS
+and Always On. Admin enables WebSockets and session affinity.
+
+Required parameters: the STG SQL administrator login and a secure password
+(`sqlAdministratorLogin`, `sqlAdministratorPassword`), the `apple` object
+(`passTypeIdentifier`, `teamIdentifier`, `organizationName`) and the
+`googleWallet` object (`issuerId`, `classSuffix`, `objectIdPrefix`,
+`programName`, `issuerName`). Take Wallet metadata from the profile validated by
+[the offline preflight](STAGING_SECRET_INPUT.md). Pass the SQL password through
+the future provisioning workflow's secure parameter handling and reuse it for an
+existing environment. The future workflow must verify the intended subscription
+and tenant, and confirm name availability or ownership as STG before deployment.
+
+Both apps use Staging, real Wallet implementations, the STG API Apple callback,
+and the Linux STG Admin origin for Google Wallet. Google identifiers come from
+the preflight-validated STG prefixes. API uses that same Admin origin for CORS
+and consumes `CashierAuth:SigningKey`. Admin uses the STG API and its own public
+base URL, plus the SuperAdmin credentials. Stripe is disabled and SMTP credentials
+are absent. Enabling QA payment or email tests requires explicit test settings.
+Billing email additionally requires enablement in `BillingSettings`.
+
+Both app identities are system-assigned and receive **Key Vault Secrets User**
+on the dedicated vault. The .NET configuration provider enumerates secrets at
+startup, and Apple reads its existing `kbeauty-*` secrets directly through the
+SDK. Versionless App Service references cover SQL, Blob, the shared Admin API
+secret, Google service-account JSON, the API Cashier key
+(`loyaltycloud-cashier-auth-signing-key`) and Admin's SuperAdmin settings. Blob
+keeps Shared Key support for the current connection-string/SAS contract. The
+templates neither write secrets nor retrieve Storage keys. The later uploader
+must populate the references and allow for RBAC propagation before publishing.
+
+SQL uses the public endpoint with TLS 1.2 minimum and one firewall rule per
+current outbound IP of either app. Rules use each IP as both endpoints.
+An empty App Service IP list grants no access. The template excludes the broad
+Azure-services exception. Reconcile obsolete
+`stg-app-*` rules if the outbound IPs change, since incremental deployment does
+not remove stale rules. For a later migration, add a temporary single-IP rule for
+the approved runner's public egress and remove it immediately afterward,
+including on failure. Verify the effective firewall and app connectivity before
+running migrations or publishing.
+
+Key Vault soft-delete retains its globally unique name for 90 days. Purge
+protection prevents early purge. If the name is reserved by a deleted vault,
+verify the deleted vault belongs to this STG environment and recover it
+explicitly before deploying, or wait for retention to expire. Recovery does not
+restore the former role assignments. Reapply Bicep RBAC to the current identities
+and reconcile the secrets, refreshing any references to recreated SQL or
+Storage. There is no automatic recovery or purge.
+
+Local lint and compilation passed with Bicep CLI 0.45.15. Azure deployment,
+default hostnames, runtime availability, effective permissions, the firewall and
+Apple/Google integration remain to be validated during provisioning and QA.
+
+## Historical runbook
+
+The inventory and commands below describe the previous STG environment.
 
 Este documento reconstruye el procedimiento real seguido para crear el ambiente STG de LoyaltyCloud. No es una guia generica: refleja los recursos, scripts, comandos finales, ajustes y problemas encontrados durante la preparacion del ambiente.
 

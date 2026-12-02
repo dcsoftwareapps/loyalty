@@ -8,8 +8,8 @@
   compilan Release y Cashier Android compila Debug. Cambios de migracion subidos
   a feature/dotnet10-upgrade; sin comandos Git del agente. Los bloqueos de build
   narrados abajo son historicos. Tests/runtime pendientes; PR despues de QA STG.
-- Fundacion de entradas STG implementada, ejecucion pendiente: perfil externo y
-  secretos DPAPI, validacion offline sin Azure. Ver STAGING_SECRET_INPUT.md.
+- Fase 2 de STG completada. El perfil externo con secretos DPAPI y credenciales
+  reales superó el preflight local. Ver [STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md).
   Wallet Apple/Google reales obligatorios; sin copia PROD ni recursos permanentes
   para preservar credenciales. Provisioning, uploader seguro y seed aun pendientes.
 
@@ -36,9 +36,11 @@
 - Pendientes: auditoria con avisos ImageSharp esperados, pruebas,
   modelo EF y regresiones. Migracion NO validada completamente.
 - Detalle y comandos: [NET10_MIGRATION.md](NET10_MIGRATION.md).
-- Fase futura aprobada, NO implementada: STG desechable con Linux B1 compartido,
-  API/Admin Linux, SQL Basic 5 DTU/2 GB, West US 3, Storage/KV dedicados y hostnames
-  Azure; tenants demo-puntos/demo-sellos con Admin/Cashier y un SuperAdmin.
+- Fase 3 de STG completada como definición Bicep modular y compilada localmente.
+  Incluye Linux B1 compartido, API/Admin .NET 10, SQL Basic 5 DTU/2 GB, West US 3,
+  Storage y Key Vault dedicados. Ver [STAGING_SETUP.md](STAGING_SETUP.md#phase-3--bicep-definition).
+  Quedan pendientes el aprovisionamiento, la carga segura de secretos, las migraciones,
+  los usuarios/tenants demo, la publicación y el QA de las integraciones remotas.
 
 LoyaltyCloud esta en RC1 / UAT real.
 

@@ -1,10 +1,8 @@
 # STG external credentials: local input only
 
-Status: implemented input adapter/offline validator, NOT executed or runtime-validated.
-No Azure resources, demo seed, Bicep automation or credential upload is implemented
-by these new files. No Production access is needed or allowed. Credentials have
-not been inspected. .NET 10 backend Release builds and Android Cashier Debug build
-are developer-confirmed; tests and runtime/STG validation remain pending.
+Status: the input adapter passed offline validation with real Wallet credentials.
+See [STAGING_SETUP.md](STAGING_SETUP.md#phase-3--bicep-definition) for the phase 3
+Bicep definition. Credential upload and live Wallet validation remain pending.
 
 ## Exact application contract
 
@@ -46,8 +44,8 @@ outside Development; false Wallet flags do not provide a simulated STG mode.
    with SuperAdmin:Username/PasswordHash. Existing vault names include
    loyaltycloud-sql-connection-string, loyaltycloud-storage-connection-string,
    loyaltycloud-admin-api-shared-secret and loyaltycloud-superadmin-username /
-   loyaltycloud-superadmin-password-hash. A future Cashier KV secret name is an
-   infrastructure mapping decision; the application key is CashierAuth:SigningKey.
+   loyaltycloud-superadmin-password-hash. Phase 3 maps CashierAuth:SigningKey to
+   loyaltycloud-cashier-auth-signing-key.
    Deploy must reuse these values, not regenerate or reset them. This input reader
    generates NONE of them and cannot rotate existing secrets.
 3. Non-secrets: Azure subscription/tenant/RG/region/resource names; URLs; Apple and
@@ -55,7 +53,7 @@ outside Development; false Wallet flags do not provide a simulated STG mode.
    On Azure configure Azure:KeyVaultUri, ConnectionStrings:DefaultConnection,
    Azure:BlobStorage:ConnectionString/PassContainer, Admin:ApiBaseUrl/PublicBaseUrl,
    Cors:AllowedOrigins and the actual STG callbacks explicitly; do not retain
-   placeholder/ngrok/Production defaults. These Azure settings belong to later provisioning.
+   placeholder/ngrok/Production defaults. Phase 3 declares these Azure settings.
 
 Email is optional for startup: current Email options are SmtpHost, SmtpPort,
 Username, Password; Resend is selected through the existing SMTP host, not an
