@@ -137,6 +137,7 @@ identifiers with real STG metadata; this sample intentionally cannot pass valida
     "ObjectIdPrefix": "member-stg",
     "ProgramName": "LoyaltyCloud STG",
     "IssuerName": "Core Digital Works",
+    "LogoUri": "https://example.com/replace-with-public-stg-logo.png",
     "Origins": ["https://loyaltycloud-admin-linux-stg-01.azurewebsites.net"]
   }
 }

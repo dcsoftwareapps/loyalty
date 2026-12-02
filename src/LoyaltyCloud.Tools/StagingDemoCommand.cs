@@ -35,9 +35,10 @@ internal static class StagingDemoCommand
 
     public static async Task<int> RunAsync(string[] args)
     {
+        var updatePasswords = args is ["--confirm-stg", "--update-qa-passwords"];
         var dotnetEnvironment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
         var aspnetEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-        if (args is not ["--confirm-stg"]
+        if ((!updatePasswords && args is not ["--confirm-stg"])
             || (dotnetEnvironment ?? aspnetEnvironment) != Environments.Staging
             || (aspnetEnvironment is not null && aspnetEnvironment != Environments.Staging))
         {
@@ -91,7 +92,7 @@ internal static class StagingDemoCommand
 
                 foreach (var demo in DemoTenants)
                 {
-                    await EnsureDemoAsync(db, tenantContext, sender, staff, demo);
+                    await EnsureDemoAsync(db, tenantContext, sender, staff, demo, updatePasswords);
                     tenantContext.Clear();
                 }
 
@@ -109,7 +110,7 @@ internal static class StagingDemoCommand
             return 1;
         }
 
-        Console.WriteLine("Inicialización STG completada para demo-puntos y demo-sellos.");
+        Console.WriteLine(updatePasswords ? "Contraseñas QA de STG actualizadas." : "Inicialización STG completada para demo-puntos y demo-sellos.");
         return 0;
     }
 
@@ -165,7 +166,8 @@ internal static class StagingDemoCommand
     }
 
     private static async Task EnsureDemoAsync(
-        AppDbContext db, IMutableTenantContext tenantContext, ISender sender, TenantStaffService staff, DemoTenant demo)
+        AppDbContext db, IMutableTenantContext tenantContext, ISender sender, TenantStaffService staff, DemoTenant demo,
+        bool updatePasswords)
     {
         var matches = await db.Tenants.AsNoTracking()
             .Where(tenant => tenant.Slug == demo.Slug || tenant.DisplayName == demo.DisplayName)
@@ -177,6 +179,9 @@ internal static class StagingDemoCommand
         var tenant = matches.SingleOrDefault();
         if (tenant is null)
         {
+            if (updatePasswords)
+                throw new SeedConflictException($"{demo.Slug}: el tenant requerido no existe.");
+
             var provisioned = await sender.Send(new ProvisionTenantCommand(
                 demo.Slug, demo.DisplayName, TimeZoneId: null, AdminUsername: AdminUsername,
                 AdminPassword: ReadPassword(demo, TenantUserRole.Admin), ProgramType: demo.ProgramType));
@@ -191,26 +196,36 @@ internal static class StagingDemoCommand
                 throw new SeedConflictException($"{demo.Slug}: conflicto de programa de lealtad.");
 
             tenantContext.SetTenant(tenant.Id, tenant.Slug);
-            await EnsureUserAsync(db, staff, demo, AdminUsername, TenantUserRole.Admin);
+            await EnsureUserAsync(db, staff, demo, AdminUsername, TenantUserRole.Admin, updatePasswords);
         }
 
-        await EnsureUserAsync(db, staff, demo, CashierUsername, TenantUserRole.Cashier);
+        await EnsureUserAsync(db, staff, demo, CashierUsername, TenantUserRole.Cashier, updatePasswords);
     }
 
     private static async Task EnsureUserAsync(
-        AppDbContext db, TenantStaffService staff, DemoTenant demo, string username, TenantUserRole role)
+        AppDbContext db, TenantStaffService staff, DemoTenant demo, string username, TenantUserRole role,
+        bool updatePasswords)
     {
         var normalized = TenantAdminUser.NormalizeUsername(username);
         var existing = await db.TenantAdminUsers.AsNoTracking()
             .Where(user => user.NormalizedUsername == normalized)
-            .Select(user => new { user.NormalizedUsername, user.Role, user.IsActive })
+            .Select(user => new { user.Id, user.NormalizedUsername, user.Role, user.IsActive })
             .SingleOrDefaultAsync();
         if (existing is not null)
         {
             if (existing.NormalizedUsername != normalized || existing.Role != role || !existing.IsActive)
                 throw new SeedConflictException($"{demo.Slug}: conflicto de identidad, rol o estado de {role}.");
+            if (updatePasswords)
+            {
+                var updated = await staff.ResetPasswordAsync(existing.Id, ReadPassword(demo, role));
+                if (updated.IsFailure)
+                    throw new SeedConflictException($"{demo.Slug}: el servicio de personal rechazó la actualización de {role}.");
+            }
             return;
         }
+
+        if (updatePasswords)
+            throw new SeedConflictException($"{demo.Slug}: falta la cuenta de {role}.");
 
         var created = await staff.CreateAsync(username, ReadPassword(demo, role), role);
         if (created.IsFailure)

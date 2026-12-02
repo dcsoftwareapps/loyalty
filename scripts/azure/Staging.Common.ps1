@@ -70,9 +70,10 @@ function Get-StgInventory([switch]$Observe) {
         "Microsoft.KeyVault/vaults/$script:Vault"
     )
     $resources = @(Invoke-StgAz @('resource','list','-g',$script:RG) 'inventario RG')
-    if ($resources.id -contains "$script:GroupId/providers/Microsoft.Sql/servers/$script:Sql") {
-        $resources += @(Invoke-StgAz @('sql','db','list','-g',$script:RG,'-s',$script:Sql) 'inventario SQL' |
-            Where-Object name -ne 'master')
+    $sqlServerId = "$script:GroupId/providers/Microsoft.Sql/servers/$script:Sql"
+    $hasSqlServer = $resources.id -contains $sqlServerId
+    if ($hasSqlServer) {
+        $resources += @(Invoke-StgAz @('sql','db','list','-g',$script:RG,'-s',$script:Sql) 'inventario SQL')
         if (-not $Observe) {
             $rules = @(Invoke-StgAz @('sql','server','firewall-rule','list','-g',$script:RG,'-s',$script:Sql) 'firewall SQL')
             foreach ($rule in $rules) {
@@ -85,6 +86,10 @@ function Get-StgInventory([switch]$Observe) {
     }
     $owned = @{}
     foreach ($resource in $resources) {
+        if ($hasSqlServer -and $resource.id -ieq "$sqlServerId/databases/master" -and
+            $resource.type -ieq 'Microsoft.Sql/servers/databases' -and $resource.location -eq $script:Region) {
+            continue
+        }
         $relative = $approved | Where-Object { $resource.id -ieq "$script:GroupId/providers/$_" }
         if (-not $relative -or $resource.location -ne $script:Region -or -not (Test-StgTags $resource.tags)) {
             throw 'STG: Se encontraron recursos inesperados, fuera de región o sin etiquetas STG.'
@@ -142,7 +147,10 @@ function Assert-StgTools([bool]$Migrate, [bool]$Bicep) {
     if ($Bicep) {
         $null = Invoke-StgNative az @('bicep','version','--only-show-errors') 'Bicep CLI'
         $runtimes = @(Invoke-StgAz @('webapp','list-runtimes','--os','linux') 'runtimes Linux')
-        if ('DOTNETCORE:10.0' -notin $runtimes -and 'DOTNETCORE|10.0' -notin $runtimes) { throw 'STG: Azure no anuncia .NET 10 Linux.' }
+        $runtimeIds = foreach ($runtime in $runtimes) {
+            if ($runtime -is [string]) { $runtime } else { $runtime.config }
+        }
+        if ('DOTNETCORE:10.0' -notin $runtimeIds -and 'DOTNETCORE|10.0' -notin $runtimeIds) { throw 'STG: Azure no anuncia .NET 10 Linux.' }
     }
 }
 
@@ -392,7 +400,7 @@ function Assert-StgAppSettings($Wallet) {
             foreach ($key in 'PassTypeIdentifier','TeamIdentifier','OrganizationName') {
                 $required["Apple__$key"] = [string]$Wallet.Apple[$key]
             }
-            foreach ($key in 'IssuerId','ClassSuffix','ObjectIdPrefix','ProgramName','IssuerName') {
+            foreach ($key in 'IssuerId','ClassSuffix','ObjectIdPrefix','ProgramName','IssuerName','LogoUri') {
                 $required["GoogleWallet__$key"] = [string]$Wallet.GoogleWallet[$key]
             }
         }
@@ -420,6 +428,40 @@ function Assert-StgAppSettings($Wallet) {
             throw "STG: Host, plan, runtime o SCM incompatibles ($kind)."
         }
     }
+}
+
+function New-StgQaSettings([securestring]$AdminPassword,[securestring]$CashierPassword) {
+    $settings = @{ QaAdminPassword=$AdminPassword; QaCashierPassword=$CashierPassword }
+    foreach ($key in 'QaAdminPassword','QaCashierPassword') {
+        if (-not $settings[$key] -or $settings[$key].Length -lt 8 -or
+            [string]::IsNullOrWhiteSpace([Net.NetworkCredential]::new('', $settings[$key]).Password)) {
+            throw 'STG: Se requieren dos contraseñas QA de al menos ocho caracteres.'
+        }
+    }
+    $hash = Invoke-StgDotnet @('run','--project','src/LoyaltyCloud.Tools','-c','Release','--no-build','--','hash-password') 'hash de SuperAdmin' @{
+        LOYALTYCLOUD_PASSWORD=(ConvertFrom-StgProtectedValue $settings QaAdminPassword)
+    } | Select-Object -Last 1
+    if ($hash -cnotmatch '^[A-Za-z0-9+/]+={0,2}$' -or $hash.Length -lt 40) { throw 'STG: Salida inesperada del mecanismo de hashing.' }
+    Set-StgValue $settings SuperAdminUsername 'admin'
+    Set-StgValue $settings SuperAdminHash $hash
+    return $settings
+}
+
+function Invoke-StgDemo($State,[string]$Connection,[switch]$UpdatePasswords) {
+    $variables = @{
+        DOTNET_ENVIRONMENT='Staging'; ASPNETCORE_ENVIRONMENT='Staging'; LOYALTYCLOUD_STG_SQL_CONNECTION_STRING=$Connection
+        SuperAdmin__Username=(ConvertFrom-StgProtectedValue $State SuperAdminUsername)
+        SuperAdmin__PasswordHash=(ConvertFrom-StgProtectedValue $State SuperAdminHash)
+    }
+    foreach ($tenant in @(@{ Prefix='PUNTOS'; Key='Puntos' }, @{ Prefix='SELLOS'; Key='Sellos' })) {
+        foreach ($role in 'Admin','Cashier') {
+            $key = if ($State.ContainsKey("Qa${role}Password")) { "Qa${role}Password" } else { "$($tenant.Key)$role" }
+            $variables["LOYALTYCLOUD_STG_DEMO_$($tenant.Prefix)_$($role.ToUpperInvariant())_PASSWORD"] = ConvertFrom-StgProtectedValue $State $key
+        }
+    }
+    $arguments = @('run','--project','src/LoyaltyCloud.Tools','-c','Release','--no-build','--','initialize-stg-demo','--confirm-stg')
+    if ($UpdatePasswords) { $arguments += '--update-qa-passwords' }
+    $null = Invoke-StgDotnet $arguments 'cuentas de demostración STG' $variables
 }
 
 function Invoke-StgRelease([string]$Work,$State,[string]$RunnerIp,[bool]$Migrate,[bool]$Seed) {
@@ -457,17 +499,7 @@ function Invoke-StgRelease([string]$Work,$State,[string]$RunnerIp,[bool]$Migrate
                 '--context','AppDbContext','--configuration','Release','--no-build') 'migraciones EF; las aplicaciones quedaron detenidas' $variables
         }
         if ($Seed) {
-            $variables = @{
-                DOTNET_ENVIRONMENT='Staging'; ASPNETCORE_ENVIRONMENT='Staging'; LOYALTYCLOUD_STG_SQL_CONNECTION_STRING=$connection
-                SuperAdmin__Username=(ConvertFrom-StgProtectedValue $State SuperAdminUsername)
-                SuperAdmin__PasswordHash=(ConvertFrom-StgProtectedValue $State SuperAdminHash)
-                LOYALTYCLOUD_STG_DEMO_PUNTOS_ADMIN_PASSWORD=(ConvertFrom-StgProtectedValue $State PuntosAdmin)
-                LOYALTYCLOUD_STG_DEMO_PUNTOS_CASHIER_PASSWORD=(ConvertFrom-StgProtectedValue $State PuntosCashier)
-                LOYALTYCLOUD_STG_DEMO_SELLOS_ADMIN_PASSWORD=(ConvertFrom-StgProtectedValue $State SellosAdmin)
-                LOYALTYCLOUD_STG_DEMO_SELLOS_CASHIER_PASSWORD=(ConvertFrom-StgProtectedValue $State SellosCashier)
-            }
-            $null = Invoke-StgDotnet @('run','--project','src/LoyaltyCloud.Tools','-c','Release','--no-build',
-                '--','initialize-stg-demo','--confirm-stg') 'inicialización de demos; las aplicaciones quedaron detenidas' $variables
+            Invoke-StgDemo $State $connection
         }
         foreach ($kind in $script:Apps.Keys) {
             $archive = Join-Path $Work "$kind.zip"

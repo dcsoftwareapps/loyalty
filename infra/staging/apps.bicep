@@ -34,6 +34,7 @@ var sharedSettings = {
   GoogleWallet__ObjectIdPrefix: googleWallet.objectIdPrefix
   GoogleWallet__ProgramName: googleWallet.programName
   GoogleWallet__IssuerName: googleWallet.issuerName
+  GoogleWallet__LogoUri: googleWallet.logoUri
   GoogleWallet__Origins__0: adminUrl
   GoogleWallet__ServiceAccountJson: secretRef(vaultUri, 'loyaltycloud-google-wallet-service-account-json')
   Stripe__Enabled: 'false'

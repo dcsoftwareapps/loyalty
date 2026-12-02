@@ -21,6 +21,7 @@ param googleWallet {
   objectIdPrefix: string
   programName: string
   issuerName: string
+  logoUri: string
 }
 
 var location = 'westus3'

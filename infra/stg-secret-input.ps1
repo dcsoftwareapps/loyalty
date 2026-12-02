@@ -107,7 +107,7 @@ function Read-StagingSecretInput {
             if ($key -notin @('PassTypeIdentifier','TeamIdentifier','OrganizationName','WebServiceURL','ApnHost')) { throw 'Unknown Apple option.' }
         }
         foreach ($key in $profile.GoogleWallet.Keys) {
-            if ($key -notin @('Enabled','IssuerId','ClassSuffix','ObjectIdPrefix','ProgramName','IssuerName','Origins')) { throw 'Unknown Google Wallet option.' }
+            if ($key -notin @('Enabled','IssuerId','ClassSuffix','ObjectIdPrefix','ProgramName','IssuerName','LogoUri','Origins')) { throw 'Unknown Google Wallet option.' }
         }
         foreach ($key in $profile.Apns.Keys) { if ($key -notin @('KeyId','TeamId')) { throw 'Unknown APNs metadata field.' } }
         $passId = Get-StgRequiredText $profile.Apple 'PassTypeIdentifier'
@@ -126,6 +126,13 @@ function Read-StagingSecretInput {
         if ($google.Enabled -isnot [bool] -or -not $google.Enabled -or
             (Get-StgRequiredText $google 'IssuerId') -notmatch '^\d+$') { throw 'Real Google Wallet and its issuer are required.' }
         foreach ($key in @('ClassSuffix', 'ObjectIdPrefix', 'ProgramName', 'IssuerName')) { $null = Get-StgRequiredText $google $key }
+        $validationStage = 'Google Wallet public HTTPS logo URL'
+        $logoUri = $null
+        if (-not [uri]::TryCreate((Get-StgRequiredText $google 'LogoUri'), [UriKind]::Absolute, [ref]$logoUri) -or
+            $logoUri.Scheme -ne 'https' -or $logoUri.IsLoopback) {
+            throw 'Google Wallet requires a public HTTPS logo URL.'
+        }
+        $validationStage = 'profile JSON or configuration'
         foreach ($key in @('ClassSuffix', 'ObjectIdPrefix')) {
             if ($google[$key] -notmatch '^[A-Za-z0-9._-]+$' -or $google[$key] -notmatch '(?i)stg') { throw 'Google identifier prefixes must be valid and explicitly STG-specific.' }
         }

@@ -27,7 +27,8 @@ Required parameters: the STG SQL administrator login and a secure password
 (`sqlAdministratorLogin`, `sqlAdministratorPassword`), the `apple` object
 (`passTypeIdentifier`, `teamIdentifier`, `organizationName`) and the
 `googleWallet` object (`issuerId`, `classSuffix`, `objectIdPrefix`,
-`programName`, `issuerName`). Take Wallet metadata from the profile validated by
+`programName`, `issuerName`, `logoUri`). Use a public HTTPS image reachable by
+Google for `GoogleWallet.LogoUri`. Take Wallet metadata from the profile validated by
 [the offline preflight](STAGING_SECRET_INPUT.md). Pass the SQL password through
 the future provisioning workflow's secure parameter handling and reuse it for an
 existing environment. The future workflow must verify the intended subscription
@@ -142,7 +143,9 @@ $subscription = '<approved STG subscription GUID>'
 $tenant = '<approved STG tenant GUID>'
 $runnerIp = '<operator public IPv4 egress>'
 
-pwsh -NoProfile -File ./scripts/azure/Create-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -RunnerIp $runnerIp
+$qaAdmin = Read-Host 'QA admin password' -AsSecureString
+$qaCashier = Read-Host 'QA cashier password' -AsSecureString
+& ./scripts/azure/Create-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -RunnerIp $runnerIp -QaAdminPassword $qaAdmin -QaCashierPassword $qaCashier
 pwsh -NoProfile -File ./scripts/azure/Get-StagingStatus.ps1 -SubscriptionId $subscription -TenantId $tenant
 pwsh -NoProfile -File ./scripts/azure/Deploy-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -ApplyMigrations -RunnerIp $runnerIp
 pwsh -NoProfile -File ./scripts/azure/Remove-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant
@@ -151,6 +154,9 @@ pwsh -NoProfile -File ./scripts/azure/Remove-Staging.ps1 -SubscriptionId $subscr
 Create, Deploy and Remove accept `-Profile`, which defaults to
 `C:\LoyaltyCloud-STG\profile.json`. Use one operator/runner at a time.
 The lock protects concurrent runs sharing the local protected directory.
+Supply the two QA passwords only for a fresh Create. Resume or rebuild with
+the existing checkpoint and omit the password arguments. Update a legacy
+checkpoint in the live environment before deleting it for rebuild.
 
 - **Create** runs the Wallet preflight before Azure writes, checks names,
   runtime and vault reservation, and applies the STG Bicep. It seeds the
@@ -182,9 +188,10 @@ The lock protects concurrent runs sharing the local protected directory.
 
 `qa-staging.clixml` lives beside the profile in its user-only directory.
 The checkpoint binds values to the approved subscription and tenant and stores
-secret fields as DPAPI `SecureString` values. SQL, storage, the Admin API
-secret, Cashier signing key, SuperAdmin and demo credentials are generated or
-obtained once per required resource lifecycle. SuperAdmin uses Tools'
+secret fields as DPAPI `SecureString` values. SQL, Storage, the Admin API
+secret and the Cashier signing key are generated or obtained once per required
+resource lifecycle. The operator supplies two QA passwords: one for SuperAdmin
+and both tenant admins, and one for both cashiers. SuperAdmin uses Tools'
 `hash-password` command, and the demo initializer uses the normal staff hashes.
 Wallet values come from the phase 2 reader. Vault writes use `--file` in a
 user-only work directory. Bicep receives the SQL password in a protected local
@@ -197,7 +204,7 @@ into the intended STG login, then clear the clipboard:
 
 ```powershell
 $store = Import-Clixml -LiteralPath 'C:\LoyaltyCloud-STG\qa-staging.clixml'
-$field = 'PuntosAdmin' # SuperAdminPassword, PuntosAdmin, PuntosCashier, SellosAdmin, SellosCashier
+$field = 'QaAdminPassword' # or QaCashierPassword
 try {
     [Net.NetworkCredential]::new('', $store[$field]).Password | Set-Clipboard
     $null = Read-Host 'Paste into the STG login, then press Enter to clear the clipboard'
@@ -207,9 +214,22 @@ try {
 }
 ```
 
-SuperAdmin uses `stg-superadmin`. Tenant admins use `admin`. Cashiers use
+SuperAdmin and tenant admins use `admin`. Cashiers use
 `cajero` in their respective demo tenant. Individual values can also be
 passed as `SecureString` directly to a local consumer.
+
+To update an existing STG explicitly, use the same prompts as above and run:
+
+```powershell
+& ./scripts/azure/Set-StagingQaCredentials.ps1 -SubscriptionId $subscription -TenantId $tenant -RunnerIp $runnerIp -QaAdminPassword $qaAdmin -QaCashierPassword $qaCashier
+```
+
+The script builds Tools locally, changes the four existing demo accounts in one
+SQL transaction, and updates only the two SuperAdmin secrets. It refreshes the
+Key Vault references and restarts Admin. There are no application deployments
+or schema changes. A failed update retains its protected pending checkpoint.
+Retry the same command without the two password parameters to resume. Normal
+deployments never change existing passwords.
 
 ### Recovery and partial failure
 

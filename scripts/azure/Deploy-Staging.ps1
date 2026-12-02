@@ -28,6 +28,7 @@ try {
         throw 'STG: Deploy exige infraestructura completa y un checkpoint DPAPI confirmado.'
     }
     Assert-StgVault
+    if ($state.PendingQa) { throw 'STG: Completa primero la actualización pendiente de credenciales QA.' }
     $stage = 'referencias y secretos existentes'
     $expected = Get-StgExpectedSecrets $state $null
     $walletNames = @('kbeauty-pass-certificate','kbeauty-pass-certificate-password','kbeauty-apn-private-key',

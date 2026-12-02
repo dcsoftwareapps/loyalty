@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory)][string]$RunnerIp,
     [string]$Profile = 'C:\LoyaltyCloud-STG\profile.json',
     [switch]$Rebuild,
-    [switch]$RecoverDeletedVault
+    [switch]$RecoverDeletedVault,
+    [securestring]$QaAdminPassword,
+    [securestring]$QaCashierPassword
 )
 . "$PSScriptRoot/Staging.Common.ps1"
 $work = $lock = $wallet = $null
@@ -23,6 +25,12 @@ try {
     $inventory = Get-StgInventory
     $deleted = @(Get-StgDeletedVault)
     $state = Read-StgState
+    if (-not $state -and (-not $QaAdminPassword -or -not $QaCashierPassword)) {
+        throw 'STG: La primera creación requiere ambas contraseñas QA mediante SecureString.'
+    }
+    if ($state -and $state.PendingQa) { throw 'STG: Completa primero la actualización pendiente de credenciales QA.' }
+    if ($state -and ($QaAdminPassword -or $QaCashierPassword)) { throw 'STG: Create conserva las credenciales QA del checkpoint existente.' }
+    if ($Rebuild -and $state -and -not $state.QaAdminPassword) { throw 'STG: Actualiza las credenciales QA del ambiente anterior antes de reconstruirlo.' }
     if ($inventory -and -not $state) { throw 'STG: El grupo existente carece de checkpoint DPAPI. No se adoptará automáticamente.' }
     if ($deleted.Count -and (-not $state -or ($state.Mode -ne 'Ready' -and $state.Mode -ne 'Rebuild'))) {
         throw 'STG: No se acreditó el origen local del Key Vault eliminado.'
@@ -53,15 +61,11 @@ try {
     $stage = 'checkpoint DPAPI'
     if (-not $state) {
         $state = @{ Version=1; Subscription=$script:Subscription; Tenant=$script:Tenant; Mode='New' }
-        foreach ($key in 'SqlPassword','Shared','Signing','SuperAdminPassword','PuntosAdmin','PuntosCashier','SellosAdmin','SellosCashier') {
+        foreach ($key in 'SqlPassword','Shared','Signing') {
             Set-StgValue $state $key (New-StgPassword)
         }
-        Set-StgValue $state SuperAdminUsername 'stg-superadmin'
-        $hash = Invoke-StgDotnet @('run','--project','src/LoyaltyCloud.Tools','-c','Release','--no-build','--','hash-password') 'hash de SuperAdmin' @{
-            LOYALTYCLOUD_PASSWORD=(ConvertFrom-StgProtectedValue $state SuperAdminPassword)
-        } | Select-Object -Last 1
-        if ($hash -cnotmatch '^[A-Za-z0-9+/]+={0,2}$' -or $hash.Length -lt 40) { throw 'STG: Salida inesperada del mecanismo de hashing.' }
-        Set-StgValue $state SuperAdminHash $hash
+        $qa = New-StgQaSettings $QaAdminPassword $QaCashierPassword
+        foreach ($key in $qa.Keys) { $state[$key] = $qa[$key] }
         Set-StgValue $state SqlConnection (Get-StgSqlConnection $state)
         Save-StgState $state $work
     } elseif ($Rebuild) {
@@ -102,7 +106,7 @@ try {
                     googleWallet=@{ value=@{
                         issuerId=[string]$wallet.GoogleWallet.IssuerId; classSuffix=$wallet.GoogleWallet.ClassSuffix
                         objectIdPrefix=$wallet.GoogleWallet.ObjectIdPrefix; programName=$wallet.GoogleWallet.ProgramName
-                        issuerName=$wallet.GoogleWallet.IssuerName
+                        issuerName=$wallet.GoogleWallet.IssuerName; logoUri=$wallet.GoogleWallet.LogoUri
                     } }
                 }
             }
