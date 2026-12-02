@@ -126,6 +126,116 @@ role abort the transaction with a sanitized diagnostic. Exit codes are `0` for
 success, `1` for a conflict or operational failure, and `2` for rejected startup
 inputs. Functional validation is pending until STG is available.
 
+## Phase 5 — STG lifecycle scripts
+
+Run from the repository root in PowerShell 7.4+ on Windows. Use the same
+Windows account and machine that prepared the DPAPI profile. Sign in to
+Azure CLI and select the approved AzureCloud subscription before running
+these commands. Supply its subscription and tenant IDs explicitly. The
+operator needs permissions for subscription-scope Bicep and app identity RBAC
+assignments, STG resource administration, and secret list/get/set on the STG
+vault. Use access scoped to STG. Install Bicep CLI, the .NET 10 SDK and `tar`,
+and restore the repo's local `dotnet-ef` tool before provisioning.
+
+```powershell
+$subscription = '<approved STG subscription GUID>'
+$tenant = '<approved STG tenant GUID>'
+$runnerIp = '<operator public IPv4 egress>'
+
+pwsh -NoProfile -File ./scripts/azure/Create-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -RunnerIp $runnerIp
+pwsh -NoProfile -File ./scripts/azure/Get-StagingStatus.ps1 -SubscriptionId $subscription -TenantId $tenant
+pwsh -NoProfile -File ./scripts/azure/Deploy-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant -ApplyMigrations -RunnerIp $runnerIp
+pwsh -NoProfile -File ./scripts/azure/Remove-Staging.ps1 -SubscriptionId $subscription -TenantId $tenant
+```
+
+Create, Deploy and Remove accept `-Profile`, which defaults to
+`C:\LoyaltyCloud-STG\profile.json`. Use one operator/runner at a time.
+The lock protects concurrent runs sharing the local protected directory.
+
+- **Create** runs the Wallet preflight before Azure writes, checks names,
+  runtime and vault reservation, and applies the STG Bicep. It seeds the
+  vault, waits for reference resolution, migrates, initializes both demos
+  and publishes. A rerun reuses the local checkpoint and verifies the
+  existing vault values. Existing infrastructure without the checkpoint
+  is rejected.
+- **Deploy** requires an existing, labeled STG and the confirmed checkpoint.
+  Use `-SchemaUnchanged` for a release explicitly confirmed compatible with
+  the current schema. Use `-ApplyMigrations` for pending migrations.
+  `-InitializeDemo` can be combined with either mode. `-RunnerIp` is required
+  for migrations or demo initialization. Build the Release .NET 10 Linux
+  framework-dependent projects and package with `tar -a -c -f` before
+  stopping both apps. Wait for both to stop before touching SQL. Upload both
+  ZIPs through SCM with automatic restart disabled, then start the apps.
+  A migration, seed or ZIP failure never triggers an automatic restart.
+- **Status** reads ARM state and Key Vault reference resolution without
+  reading secret values. The Admin login page and the expected method
+  rejection on API's public join route are HTTP probes. They do not test
+  database readiness, auth or Wallet integration.
+- **Remove** lists and validates the full resource IDs, tags and approved
+  inventory. Unexpected resources, SQL rules, databases, slots or Blob
+  containers block removal. Confirm by typing the exact group ID shown.
+  The script rechecks inventory, requests group deletion, waits for it and
+  reports vault soft-delete. It leaves local credentials and external Wallet
+  objects in place.
+
+### Protected checkpoint and QA access
+
+`qa-staging.clixml` lives beside the profile in its user-only directory.
+The checkpoint binds values to the approved subscription and tenant and stores
+secret fields as DPAPI `SecureString` values. SQL, storage, the Admin API
+secret, Cashier signing key, SuperAdmin and demo credentials are generated or
+obtained once per required resource lifecycle. SuperAdmin uses Tools'
+`hash-password` command, and the demo initializer uses the normal staff hashes.
+Wallet values come from the phase 2 reader. Vault writes use `--file` in a
+user-only work directory. Bicep receives the SQL password in a protected local
+parameter file. Both files are removed in `finally`. Credentials for EF and
+Tools are passed via a temporary process environment, never command arguments.
+
+To use one QA password, open a private PowerShell session with clipboard
+history/sync and transcription disabled. Select only the needed field, paste
+into the intended STG login, then clear the clipboard:
+
+```powershell
+$store = Import-Clixml -LiteralPath 'C:\LoyaltyCloud-STG\qa-staging.clixml'
+$field = 'PuntosAdmin' # SuperAdminPassword, PuntosAdmin, PuntosCashier, SellosAdmin, SellosCashier
+try {
+    [Net.NetworkCredential]::new('', $store[$field]).Password | Set-Clipboard
+    $null = Read-Host 'Paste into the STG login, then press Enter to clear the clipboard'
+} finally {
+    Set-Clipboard -Value ''
+    Remove-Variable store
+}
+```
+
+SuperAdmin uses `stg-superadmin`. Tenant admins use `admin`. Cashiers use
+`cajero` in their respective demo tenant. Individual values can also be
+passed as `SecureString` directly to a local consumer.
+
+### Recovery and partial failure
+
+The temporary single-IP SQL rule is removed in `finally`. If removal cannot
+be confirmed, use the reported rule name to remove that exact rule in Azure
+before retrying. After an interrupted credential upload, inspect only the
+approved vault and reconcile missing values with the original checkpoint
+and input profile. The scripts stop on a mixed, disabled or inconsistent
+secret set. Never discard the checkpoint to force regeneration.
+
+After confirmed group deletion, pass `-Rebuild` to Create with the prior
+checkpoint. If the vault name is reserved, add `-RecoverDeletedVault`.
+Recovery requires the deleted vault's original resource ID, region and STG
+tags to match. Bicep reapplies RBAC. When the old vault is recovered, only the
+connection strings for the recreated SQL and Storage are replaced. SQL gets a
+new password. The remaining secrets are kept. An unknown deleted vault blocks
+recovery. Wait for retention expiry or resolve its ownership separately.
+
+If EF or demo initialization fails, the apps stay stopped and no schema
+downgrade is attempted. Correct the cause and retry with the same release and
+checkpoint. If Azure rejects ZIP deployment to a stopped site's SCM endpoint,
+the scripts stop rather than starting old binaries against the new schema.
+Confirm this path on the first live STG run. HTTP probes and reference
+resolution are the automated gates. Full readiness would require an approved
+application change and is deferred to QA.
+
 ## Historical runbook
 
 The inventory and commands below describe the previous STG environment.

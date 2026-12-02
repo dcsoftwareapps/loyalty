@@ -29,6 +29,10 @@ LoyaltyCloud STAGING environment with PowerShell + Azure CLI.
 The historical Bicep entry point is `infra/main.bicep`. The phase 3 entry point
 is `infra/staging/main.bicep`.
 
+Phase 5 lifecycle scripts are documented in
+[STAGING_SETUP.md](../docs/STAGING_SETUP.md#phase-5--stg-lifecycle-scripts).
+The legacy commands below remain available for historical deployments.
+
 ## Production Reference
 
 Production must not be modified by these scripts.

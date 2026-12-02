@@ -208,7 +208,8 @@ regenerate environment secrets. No permanent Azure vault is introduced for reten
 ## Remaining gates
 
 Confirm isolation, issuer authorization and hostname choice before live validation.
-Uploader hardening, subscription/RG guards, Key Vault lifecycle, once-only generated
-secrets, resource creation and demo seeding belong to later phases. Tests/runtime
-validation of .NET 10, real signing/APNs/Google Wallet and ImageSharp security
-remediation remain outstanding. No Azure command should run before input preflight succeeds.
+Phase 5 provides the protected uploader, subscription/RG guards, Key Vault
+lifecycle, one-time generated secrets, resource creation and demo initialization.
+See [STAGING_SETUP.md](STAGING_SETUP.md#phase-5--stg-lifecycle-scripts).
+First provisioning and runtime QA remain pending, including signing, APNs and
+Google Wallet. The ImageSharp remediation remains separate.

@@ -11,7 +11,8 @@
 - Fase 2 de STG completada. El perfil externo con secretos DPAPI y credenciales
   reales superó el preflight local. Ver [STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md).
   Wallet Apple/Google reales obligatorios; sin copia PROD ni recursos permanentes
-  para preservar credenciales. Provisioning, uploader seguro y seed aun pendientes.
+  para preservar credenciales. Aprovisionamiento, carga segura y seed pendientes
+  de su primera ejecución en STG.
 
 - Frameworks de servidor, librerias, Tools y Tests migrados a net10.0; Cashier
   conserva su configuracion .NET 10 de Android/iOS/Windows y publicacion.
@@ -45,6 +46,11 @@
   Inicializa Demo Puntos y Demo Sellos con Admin y Cashier de forma transaccional
   e idempotente. SuperAdmin conserva su configuración existente. Ejecución y
   validación funcional pendientes en STG. Ver [STAGING_SETUP.md](STAGING_SETUP.md#phase-4--demo-initialization).
+- Fase 5 de STG implementada en `scripts/azure`. Incluye creación, despliegue,
+  consulta y eliminación protegida, con checkpoint DPAPI y recuperación explícita
+  de Key Vault. Sintaxis y comprobaciones offline completadas. Primera ejecución
+  en Azure, readiness funcional y QA pendientes. Ver
+  [STAGING_SETUP.md](STAGING_SETUP.md#phase-5--stg-lifecycle-scripts).
 
 LoyaltyCloud esta en RC1 / UAT real.
 
