@@ -27,12 +27,19 @@ Remove the STG flag and build a verified customer opt-in/withdrawal flow. Revali
   with eligible test cards. Double-click confirm and verify a single history
   entry. Verify device delivery separately and check that excluded Wallet
   counts are absent from the owner UI.
-- **BUG-002:** Open `/giftcards` and `/giftcards/redeem` in Demo Puntos with
-  the feature enabled. Look up an issued test card by code and QR, redeem part
-  of the balance, then compare the displayed balance, movement and Wallet pass.
-  Leave STG email settings as configured. If either route returns HTTP 500,
-  collect the Admin exception and stack trace for that path and the UTC
-  reproduction time. These failures did not reproduce in the local HTTP tests.
+- **BUG-002:** With Gift Cards enabled, open `/giftcards`, `/giftcards/cards`
+  and `/giftcards/redeem` in Demo Puntos. Use the sidebar to switch between
+  the three routes, refresh each, and open each URL directly in a new tab.
+  Verify the summary, card list and code/QR lookup. Redeem part of an issued
+  test card and compare its balance, movement and Wallet pass.
+- Repeat with a second test tenant that has a different set of cards.
+  Verify each tenant sees only its own list, balances and lookup results.
+  Open and refresh **Mensajes personalizados** and check the audience and
+  campaign history. Verify Gift Cards stays unavailable for a tenant with
+  the feature disabled. Leave STG email settings as configured.
+- Check Admin logs for EF Core concurrency exceptions and exception-handler
+  404s during the test window. For a failure, record the route, UTC time,
+  navigation method and original Admin stack trace.
 - **UX-001 / UX-003:** Verify the point conversion label and redeem 20 out of
   60 points at 10 points per peso. Confirm the resulting 40-point balance,
   the toast, and that validation resumes only after editing the amount.

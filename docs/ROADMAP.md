@@ -2,14 +2,28 @@
 
 ## Estado Actual
 
+### 2026-12-04 — Concurrencia de EF Core en Admin
+
+- **BUG-002:** La traza de STG identificó la lectura del programa en
+  `MainLayout`. El layout ahora lee el programa en un scope por operación,
+  inicializado con el tenant autenticado. Esto permite que la lectura del
+  programa coincida con consultas de la página sin compartir el contexto.
+- Admin devuelve HTTP 500 con un mensaje genérico ante errores no controlados
+  del prerenderizado. Las rutas inexistentes conservan HTTP 404.
+- La regresión cubre las tres rutas de Gift Cards y fuerza una consulta
+  activa de EF Core durante el renderizado del layout. Build Release aprobado,
+  1.253 pruebas aprobadas y EF Core sin cambios de modelo pendientes. En
+  navegador local se comprobaron menú, recarga, carga directa y consulta de
+  saldo. Queda pendiente la comprobación sobre STG según el
+  [checklist](features/targeted-wallet-notifications/stg-qa-checklist.md#admin-qa-follow-up).
+
 ### 2026-12-03 — Seguimiento de QA en STG
 
 - **BUG-001 / UX-004:** Mensajes muestra qué clientes pueden recibir la campaña,
   explica una audiencia vacía y distingue los resultados del procesamiento.
   La segmentación, el consentimiento y las métricas internas se conservan.
 - **BUG-002:** Resumen y canje de Gift Cards tienen cobertura HTTP autenticada,
-  consulta de una tarjeta emitida y verificación de canje parcial. Falta
-  identificar los HTTP 500 observados en STG con los logs de Admin.
+  consulta de una tarjeta emitida y verificación de canje parcial.
 - **UX-001 / UX-002 / UX-003:** Se aclaró la unidad de canje, se unificaron
   confirmaciones de éxito y el reinicio del monto no vuelve a mostrar una
   validación roja antes de editar el campo.
