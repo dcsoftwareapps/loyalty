@@ -2,6 +2,22 @@
 
 ## Estado Actual
 
+### 2026-12-03 — Seguimiento de QA en STG
+
+- **BUG-001 / UX-004:** Mensajes muestra qué clientes pueden recibir la campaña,
+  explica una audiencia vacía y distingue los resultados del procesamiento.
+  La segmentación, el consentimiento y las métricas internas se conservan.
+- **BUG-002:** Resumen y canje de Gift Cards tienen cobertura HTTP autenticada,
+  consulta de una tarjeta emitida y verificación de canje parcial. Falta
+  identificar los HTTP 500 observados en STG con los logs de Admin.
+- **UX-001 / UX-002 / UX-003:** Se aclaró la unidad de canje, se unificaron
+  confirmaciones de éxito y el reinicio del monto no vuelve a mostrar una
+  validación roja antes de editar el campo.
+- **UX-005 / UX-006:** Se simplificó el detalle de clientes y la vista previa
+  de compras usa la misma regla de promos que la acreditación.
+- Validación manual pendiente en Demo Puntos y Demo Sellos. Ver
+  [checklist STG](features/targeted-wallet-notifications/stg-qa-checklist.md#admin-qa-follow-up).
+
 ### 2026-12-01 — .NET 10 LTS: implementado, validacion pendiente
 
 - Estado mas reciente confirmado por developer: TODOS los proyectos backend

@@ -1,5 +1,15 @@
 # Local test record
 
+## Admin QA follow-up
+
+The complete suite passed **1,251 of 1,251**, with zero failures and zero
+skipped. The six focused regression cases also passed independently. They cover audience feedback,
+authenticated Gift Card routes and partial redemption, and purchase estimates
+with and without an active campaign. The .NET 10 build completed with zero
+errors and 65 existing warnings. EF Core 10.0.15 reported no pending model
+changes. The STG HTTP 500s and Wallet delivery remain open for
+[manual validation](stg-qa-checklist.md#admin-qa-follow-up).
+
 ## .NET 10 staging integration
 
 The follow-up addressed six failures from the first complete integration run

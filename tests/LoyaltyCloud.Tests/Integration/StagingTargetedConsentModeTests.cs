@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Application.Notifications.Custom.Commands.CreateCustomNotificationCampaign;
+using LoyaltyCloud.Application.Notifications.Custom.Queries.ListCustomNotificationCampaigns;
 using LoyaltyCloud.Common.Services;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
@@ -145,6 +146,9 @@ public sealed class StagingTargetedConsentModeTests
             Assert.True(created.IsSuccess, created.Error);
             Assert.Contains(factory.GoogleWallet.Messages, x => x.ObjectId == today.ObjectId);
             Assert.Contains(factory.GoogleWallet.Messages, x => x.ObjectId == other.ObjectId);
+            var history = await sp.GetRequiredService<ISender>().Send(new ListCustomNotificationCampaignsQuery(null));
+            Assert.True(history.IsSuccess);
+            Assert.Contains(history.Value, x => x.Id == created.Value.Id && x.Status == CustomNotificationCampaignStatus.Completed);
             Assert.Empty(await sp.GetRequiredService<AppDbContext>().CustomerMarketingConsents.ToListAsync());
         });
     }

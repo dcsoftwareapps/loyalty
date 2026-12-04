@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @using LoyaltyCloud.Application.Stamps
 @using LoyaltyCloud.Domain.Enums
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject ISender Sender
 @inject LoyaltyCloud.Application.Common.Interfaces.ITenantProgramReadService Programs
 @inject IStampVisualService Visuals
@@ -19,7 +20,6 @@ else
     @if (current is null) { <h2>Configura tu programa de sellos</h2> }
     else { <p class="kb-muted">Los cambios aplicarán a las nuevas tarjetas y ciclos. Las tarjetas actuales conservarán sus reglas.</p> }
     @if (error is not null) { <div class="kb-form-error" role="alert">@error</div> }
-    @if (success is not null) { <div class="kb-form-success" role="status">@success</div> }
     @foreach (var message in errors) { <div class="kb-form-error" role="alert">@message</div> }
     <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
         <fieldset disabled="@(busy || visualBusy)" class="kb-stamp-form">
@@ -101,7 +101,7 @@ else
     private StampVisualDto? visuals;
     private readonly List<RewardForm> rewards = [];
     private readonly List<string> errors = [];
-    private string? error, success;
+    private string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -122,7 +122,7 @@ else
     private async Task SaveAsync()
     {
         if (busy || visualBusy || !isStamps) return;
-        success = error = null; errors.Clear();
+        error = null; errors.Clear();
         var command = new SetStampProgramCommand(maxStamps, welcomeStamps, policy,
             rewards.Select(r => new StampRewardInput(r.RequiredStamps, r.Name, r.Description, r.RewardIdentityId, r.ShortName)).ToList());
         var validation = await new SetStampProgramValidator().ValidateAsync(command);
@@ -133,7 +133,7 @@ else
             CurrentUser.SetCircuitPrincipal((await Authentication.GetAuthenticationStateAsync()).User);
             var result = await Sender.Send(command);
             if (result.IsFailure) { error = result.Error; return; }
-            success = current?.Id == result.Value.Id ? "No hay cambios para guardar." : "Programa de sellos guardado.";
+            if (current?.Id != result.Value.Id) await Toast.SuccessAsync("Programa de sellos guardado.");
             current = result.Value;
             await ReloadVisualsAsync();
             rewards.Clear();

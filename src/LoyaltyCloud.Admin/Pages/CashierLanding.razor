@@ -16,6 +16,7 @@
 @using LoyaltyCloud.Application.Redemptions.Queries.GetRedemptionCatalog
 @using LoyaltyCloud.Common.Constants
 @using LoyaltyCloud.Domain.Enums
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject AdminApiClient Api
 @inject AdminApiPointsClient PointsApi
 @inject IGiftCardService GiftCards
@@ -101,10 +102,6 @@
             </button>
         </section>
 
-        @if (giftCardSuccessMessage is not null)
-        {
-            <div class="kb-form-success kb-cashier-alert">@giftCardSuccessMessage</div>
-        }
 
         @if (giftCardDetail is not null)
         {
@@ -157,7 +154,7 @@
             </section>
         }
 
-        @if (giftCardDetail is not null || giftCardSuccessMessage is not null)
+        @if (giftCardDetail is not null || giftCardCompleted)
         {
             <div class="kb-actions-inline">
                 <button type="button" class="kb-btn kb-btn--ghost kb-btn--large" @onclick="ResetGiftCardFlow" disabled="@busy">
@@ -230,10 +227,6 @@
             </div>
         </section>
 
-        @if (successMessage is not null)
-        {
-            <div class="kb-form-success kb-cashier-alert">@successMessage</div>
-        }
 
         <section class="kb-cashier-actions">
             <button type="button"
@@ -343,7 +336,7 @@
                        type="number"
                        min="0"
                        step="@PointUnit"
-                       @bind="monetaryPoints"
+                       @bind="monetaryPoints" @bind:after="MarkMonetaryEdited"
                        @bind:event="oninput" />
                 <button type="button"
                         class="kb-btn kb-btn--ghost kb-btn--block"
@@ -352,7 +345,7 @@
                     Usar todos
                 </button>
                 <p>Descuento: <strong>@FormatMoney(MonetaryDiscountAmount)</strong></p>
-                @if (MonetaryValidationError is not null)
+                @if (monetaryEdited && MonetaryValidationError is not null)
                 {
                     <div class="kb-form-error">@MonetaryValidationError</div>
                 }
@@ -412,11 +405,10 @@
     private IReadOnlyList<RewardCatalogItemDto>? catalog;
     private RewardCatalogItemDto? selectedReward;
     private GiftCardDetailDto? giftCardDetail;
+    private bool giftCardCompleted;
     private decimal? pointsPerPesoUnit;
     private int monetaryPoints;
     private string? errorMessage;
-    private string? successMessage;
-    private string? giftCardSuccessMessage;
     private bool showMonetaryDiscount;
     private bool busy;
     private bool scanning;
@@ -461,6 +453,9 @@
         : customer.CurrentPoints > 0
             ? $"El cliente necesita al menos {PointUnit:N0} puntos disponibles para canjear dinero."
             : null;
+    private bool monetaryEdited;
+    private void MarkMonetaryEdited() => monetaryEdited = true;
+
     private string? MonetaryValidationError
     {
         get
@@ -529,7 +524,6 @@
         if (!isStamps)
         {
             errorMessage = null;
-            successMessage = null;
             ResetPointsFlow();
         }
 
@@ -549,8 +543,6 @@
     private async Task StartScannerAsync(ScannerPurpose purpose)
     {
         errorMessage = null;
-        successMessage = null;
-        giftCardSuccessMessage = null;
         scannerPurpose = purpose;
         scanning = true;
         qrHandled = false;
@@ -642,7 +634,6 @@
 
         serialInput = serial;
         errorMessage = null;
-        successMessage = null;
         busy = true;
 
         try
@@ -659,6 +650,7 @@
             selectedReward = null;
             pointsPerPesoUnit = null;
             monetaryPoints = 0;
+            monetaryEdited = false;
             showMonetaryDiscount = false;
             amountInput = string.Empty;
             mode = CashierMode.None;
@@ -681,7 +673,6 @@
         selectedReward = null;
         showMonetaryDiscount = false;
         errorMessage = null;
-        successMessage = null;
     }
 
     private async Task ShowRedeemAsync()
@@ -720,7 +711,6 @@
         selectedReward = reward;
         showMonetaryDiscount = false;
         errorMessage = null;
-        successMessage = null;
     }
 
     private void SelectMonetaryDiscount()
@@ -729,13 +719,13 @@
         showMonetaryDiscount = true;
         monetaryPoints = UsablePoints;
         errorMessage = null;
-        successMessage = null;
     }
 
     private void CancelMonetaryDiscount()
     {
         showMonetaryDiscount = false;
         monetaryPoints = 0;
+        monetaryEdited = false;
         errorMessage = null;
     }
 
@@ -751,7 +741,6 @@
             return;
 
         errorMessage = null;
-        successMessage = null;
         busy = true;
         var serial = customer.SerialNumber;
 
@@ -764,7 +753,7 @@
                 return;
             }
 
-            successMessage = $"Compra registrada. Sumaste {result.Value.PointsAdded:N0} puntos.";
+            await Toast.SuccessAsync($"Compra registrada. Sumaste {result.Value.PointsAdded:N0} puntos.");
             amountInput = string.Empty;
             await RefreshCustomerAsync(serial);
         }
@@ -785,7 +774,6 @@
             return;
 
         errorMessage = null;
-        successMessage = null;
         busy = true;
         var serial = customer.SerialNumber;
         var rewardName = selectedReward.Name;
@@ -802,7 +790,7 @@
                 return;
             }
 
-            successMessage = $"Canje realizado: {rewardName}. Nuevo saldo: {result.Value.RemainingPoints:N0} pts.";
+            await Toast.SuccessAsync($"Canje realizado: {rewardName}. Nuevo saldo: {result.Value.RemainingPoints:N0} pts.");
             selectedReward = null;
             await RefreshCustomerAsync(serial);
             await LoadCatalogAsync(serial);
@@ -824,7 +812,6 @@
             return;
 
         errorMessage = null;
-        successMessage = null;
         busy = true;
         var serial = customer.SerialNumber;
 
@@ -840,9 +827,10 @@
                 return;
             }
 
-            successMessage = $"Descuento aplicado: {FormatMoney(result.Value.MonetaryAmount.GetValueOrDefault())}. Nuevo saldo: {result.Value.RemainingPoints:N0} pts.";
+            await Toast.SuccessAsync($"Descuento aplicado: {FormatMoney(result.Value.MonetaryAmount.GetValueOrDefault())}. Nuevo saldo: {result.Value.RemainingPoints:N0} pts.");
             showMonetaryDiscount = false;
             monetaryPoints = 0;
+            monetaryEdited = false;
             await RefreshCustomerAsync(serial);
             await LoadCatalogAsync(serial);
         }
@@ -885,7 +873,7 @@
 
         giftCardCodeInput = code;
         errorMessage = null;
-        giftCardSuccessMessage = null;
+        giftCardCompleted = false;
         busy = true;
 
         try
@@ -919,7 +907,6 @@
             return;
 
         errorMessage = null;
-        giftCardSuccessMessage = null;
         busy = true;
 
         try
@@ -940,9 +927,10 @@
             }
 
             giftCardDetail = result.Detail;
-            giftCardSuccessMessage = result.Detail is null
+            giftCardCompleted = true;
+            await Toast.SuccessAsync(result.Detail is null
                 ? "Canje realizado."
-                : $"Canje realizado. Saldo restante: {FormatGiftCardMoney(result.Detail.Card.CurrentBalance, result.Detail.Card.Currency)}.";
+                : $"Canje realizado. Saldo restante: {FormatGiftCardMoney(result.Detail.Card.CurrentBalance, result.Detail.Card.Currency)}.");
             giftCardAmountInput = string.Empty;
         }
         catch (Exception ex)
@@ -1006,11 +994,11 @@
         selectedReward = null;
         pointsPerPesoUnit = null;
         monetaryPoints = 0;
+        monetaryEdited = false;
         showMonetaryDiscount = false;
         serialInput = string.Empty;
         amountInput = string.Empty;
         errorMessage = null;
-        successMessage = null;
         mode = CashierMode.None;
         qrHandled = false;
     }
@@ -1020,9 +1008,9 @@
     private void ResetGiftCardFlow()
     {
         giftCardDetail = null;
+        giftCardCompleted = false;
         giftCardCodeInput = string.Empty;
         giftCardAmountInput = string.Empty;
-        giftCardSuccessMessage = null;
         errorMessage = null;
         qrHandled = false;
     }

@@ -461,7 +461,8 @@ public sealed class MultiTenantIsolationTests
 
         Assert.Contains("Nivel actual", source);
         Assert.Contains("Siguiente nivel", source);
-        Assert.Contains("Umbral siguiente", source);
+        Assert.Contains("progress.NextLevelThreshold", source);
+        Assert.Contains("progress.NextLevelName", source);
         Assert.DoesNotContain("Label=\"Glow\"", source);
         Assert.DoesNotContain("Label=\"Radiance\"", source);
         Assert.DoesNotContain("GlowThreshold", source);

@@ -9,6 +9,7 @@
 @using LoyaltyCloud.Common.Constants
 @using Microsoft.AspNetCore.Components.Forms
 @using LoyaltyCloud.Admin.Services
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject ISender Sender
 @inject ITenantBrandingReadService BrandingRead
 @inject ITenantLoyaltyLevelReadService TenantLevels
@@ -157,7 +158,6 @@ else
                         @(brandingBusy ? "Guardando…" : "Guardar")
                     </button>
                 </div>
-                @if (successMsg is not null) { <div class="kb-form-success" role="status">@successMsg</div> }
                 @if (errorMsg is not null) { <div class="kb-form-error" role="alert">@errorMsg</div> }
             </div>
 
@@ -240,7 +240,11 @@ else
                 <tr>
                     <td>
                         <strong>@FriendlyName(e.Key)</strong>
-                        @if (!string.IsNullOrWhiteSpace(e.Description))
+                        @if (e.Key == LoyaltyConstants.ConfigKeys.PointsPerPesoUnit)
+                        {
+                            <br/><small style="color:var(--kb-ink-muted);">Puntos necesarios para obtener $1 MXN en un canje directo.</small>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(e.Description))
                         {
                             <br/><small style="color:var(--kb-ink-muted);">@e.Description</small>
                         }
@@ -267,7 +271,6 @@ else
                 @onclick="SaveAsync" disabled="@busy">
             @(busy ? "Guardando…" : "Guardar")
         </button>
-        @if (successMsg is not null) { <div class="kb-form-success" role="status">@successMsg</div> }
         @if (errorMsg is not null) { <div class="kb-form-error" role="alert">@errorMsg</div> }
     </section>
     }
@@ -283,7 +286,6 @@ else
     private List<ConfigDto>? entries;
     private bool isPoints;
     private Dictionary<string, string> edited = new();
-    private string? successMsg;
     private string? errorMsg;
     private bool busy;
     private TenantBrandingInfo? branding;
@@ -346,7 +348,7 @@ else
 
     private async Task SaveAsync()
     {
-        successMsg = errorMsg = null;
+        errorMsg = null;
         busy = true;
 
         // Solo enviar las claves que cambiaron.
@@ -357,7 +359,7 @@ else
 
         if (changed.Count == 0)
         {
-            successMsg = "Sin cambios para guardar.";
+            await Toast.SuccessAsync("Sin cambios para guardar.");
             busy = false;
             return;
         }
@@ -367,7 +369,7 @@ else
 
         if (result.IsSuccess)
         {
-            successMsg = $"Guardadas {changed.Count} regla(s).";
+            await Toast.SuccessAsync($"Guardadas {changed.Count} regla(s).");
             await LoadAsync();
         }
         else
@@ -396,7 +398,7 @@ else
 
     private async Task SaveWalletBrandingAsync()
     {
-        successMsg = errorMsg = null;
+        errorMsg = null;
         if (!string.IsNullOrWhiteSpace(walletBackgroundColor) && !WalletColorContrast.IsHexColor(walletBackgroundColor))
         {
             errorMsg = "El color de la tarjeta debe usar formato #RRGGBB.";
@@ -420,7 +422,7 @@ else
                 walletBackgroundColor = branding.WalletBackgroundColor ?? string.Empty;
                 walletLogoScalePercent = branding.WalletLogoScalePercent;
                 appleWalletPrimaryContentMode = NormalizePrimaryContentMode(branding.AppleWalletPrimaryContentMode);
-                successMsg = "Tarjeta digital actualizada.";
+                await Toast.SuccessAsync("Tarjeta digital actualizada.");
             }
             else
             {
@@ -435,7 +437,7 @@ else
 
     private async Task UploadWalletLogoAsync(InputFileChangeEventArgs args)
     {
-        successMsg = errorMsg = null;
+        errorMsg = null;
         var file = args.File;
         selectedWalletLogoFileName = file.Name;
         if (file.Size <= 0 || file.Size > MaxLogoBytes)
@@ -479,7 +481,7 @@ else
 
             branding = result.Value;
             walletLogoScalePercent = branding.WalletLogoScalePercent;
-            successMsg = "Logo de tarjeta actualizado.";
+            await Toast.SuccessAsync("Logo de tarjeta actualizado.");
             selectedWalletLogoFileName = null;
         }
         finally
@@ -490,7 +492,7 @@ else
 
     private async Task UploadAppleWalletStripImageAsync(InputFileChangeEventArgs args)
     {
-        successMsg = errorMsg = null;
+        errorMsg = null;
         var file = args.File;
         selectedAppleWalletStripFileName = file.Name;
         if (file.Size <= 0 || file.Size > MaxLogoBytes)
@@ -534,7 +536,7 @@ else
 
             branding = result.Value;
             selectedAppleWalletStripFileName = null;
-            successMsg = "Imagen de portada actualizada.";
+            await Toast.SuccessAsync("Imagen de portada actualizada.");
         }
         finally
         {
@@ -557,7 +559,7 @@ else
 
     private static string FriendlyName(string key) => key switch
     {
-        LoyaltyConstants.ConfigKeys.PointsPerPesoUnit => "Pesos por 1 punto",
+        LoyaltyConstants.ConfigKeys.PointsPerPesoUnit => "Puntos por $1 de descuento",
         LoyaltyConstants.ConfigKeys.WelcomeBonusPoints => "Puntos de bienvenida",
         LoyaltyConstants.ConfigKeys.BirthdayMultiplier => "Multiplicador cumpleaños",
         LoyaltyConstants.ConfigKeys.PointsExpirationEnabled => "Expiracion de puntos activa",

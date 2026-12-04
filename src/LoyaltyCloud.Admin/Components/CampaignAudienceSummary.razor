@@ -1,0 +1,16 @@
+<div class="kb-panel" style="margin-top:16px;">
+    <p><strong>@($"{TotalRecipients:N0} clientes pueden recibir el mensaje")</strong></p>
+    @if (TotalRecipients == 0)
+    {
+        <p role="status">No hay destinatarios elegibles. Revisa la audiencia y sus permisos para recibir mensajes promocionales.</p>
+    }
+    @if (ConsentBypassedForStaging)
+    {
+        <p class="kb-muted">Modo de QA en STG. Usa solo clientes de prueba autorizados.</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int TotalRecipients { get; set; }
+    [Parameter] public bool ConsentBypassedForStaging { get; set; }
+}

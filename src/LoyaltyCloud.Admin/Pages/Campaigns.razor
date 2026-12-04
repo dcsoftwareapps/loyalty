@@ -8,6 +8,7 @@
 @using LoyaltyCloud.Admin.Services
 @using LoyaltyCloud.Domain.Entities
 @using System.Globalization
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject ISender Sender
 @inject AdminApiClient Api
 @inject ITenantLoyaltyLevelReadService TenantLevels
@@ -22,7 +23,6 @@
     <button class="kb-btn kb-btn--primary" @onclick="StartCreate" disabled="@busy">Nueva campaña</button>
 </div>
 
-@if (successMsg is not null) { <div class="kb-form-success">@successMsg</div> }
 @if (errorMsg is not null) { <div class="kb-form-error">@errorMsg</div> }
 
 @if (campaigns is not null)
@@ -165,7 +165,6 @@ else
     private IReadOnlyList<TenantLoyaltyLevelDto> levelOptions = [];
     private readonly List<string> validationErrors = new();
     private Guid? editingId;
-    private string? successMsg;
     private string? errorMsg;
     private bool showForm;
     private bool busy;
@@ -243,7 +242,7 @@ else
             return;
         }
 
-        successMsg = editingId.HasValue ? "Campaña actualizada." : "Campaña creada.";
+        await Toast.SuccessAsync(editingId.HasValue ? "Campaña actualizada." : "Campaña creada.");
         showForm = false;
         editingId = null;
         form = CampaignFormModel.CreateDefault();
@@ -256,7 +255,7 @@ else
         busy = true;
         var result = await Api.PutAsync<PointCampaignAdminDto>($"/api/campaigns/{id}/activate");
         busy = false;
-        successMsg = result.IsSuccess ? "Campaña activada." : null;
+        if (result.IsSuccess) await Toast.SuccessAsync("Campaña activada.");
         errorMsg = result.IsFailure ? result.Error : null;
         await ReloadAsync();
     }
@@ -267,7 +266,7 @@ else
         busy = true;
         var result = await Api.PutAsync<PointCampaignAdminDto>($"/api/campaigns/{id}/deactivate");
         busy = false;
-        successMsg = result.IsSuccess ? "Campaña desactivada." : null;
+        if (result.IsSuccess) await Toast.SuccessAsync("Campaña desactivada.");
         errorMsg = result.IsFailure ? result.Error : null;
         await ReloadAsync();
     }
@@ -314,7 +313,6 @@ else
 
     private void ClearMessages()
     {
-        successMsg = null;
         errorMsg = null;
         validationErrors.Clear();
     }
