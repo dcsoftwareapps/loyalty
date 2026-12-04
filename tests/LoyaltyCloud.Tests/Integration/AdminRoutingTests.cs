@@ -305,12 +305,25 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
 
     [Theory]
     [InlineData("/giftcards", "Saldo en circulación")]
+    [InlineData("/giftcards/cards", "Destinatario QA")]
     [InlineData("/giftcards/redeem", "Consultar saldo")]
     [Trait("Category", "GiftCards")]
     public async Task Enabled_gift_cards_render_authenticated_admin_routes(string path, string expected)
     {
-        using var factory = new AdminWebApplicationFactory();
+        using var factory = new AdminWebApplicationFactory { OverlapLayoutProgramRead = true };
         await factory.EnsureDatabaseCreatedAsync();
+        await using (var otherTenant = factory.Services.CreateAsyncScope())
+        {
+            var tenantId = Guid.NewGuid();
+            otherTenant.ServiceProvider.GetRequiredService<IMutableTenantContext>()
+                .SetTenant(tenantId, "other-tenant");
+            var db = otherTenant.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.GiftCards.Add(new GiftCard(Guid.NewGuid(), tenantId, "GC-XXXX-YYYY-ZZZZ",
+                GiftCard.HashClaimToken("other-tenant-test-token"), 9999m, "MXN", null,
+                "Destinatario de otro tenant", null, null, null, null, GiftCardSource.Manual,
+                Guid.NewGuid(), DateTime.UtcNow, null));
+            await db.SaveChangesAsync();
+        }
         using (var scope = factory.Services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<IMutableTenantContext>()
@@ -343,7 +356,36 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         client.DefaultRequestHeaders.Add("Cookie", await factory.CreateTenantAdminCookieAsync());
         using var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains(expected, WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains(expected, html);
+        Assert.Contains($"href=\"{path}\"", html);
+        Assert.DoesNotContain("Destinatario de otro tenant", html);
+
+        using var navigation = new HttpRequestMessage(HttpMethod.Get, path);
+        navigation.Headers.Accept.ParseAdd("text/html; blazor-enhanced-nav=on");
+        using var navigated = await client.SendAsync(navigation);
+        Assert.Equal(HttpStatusCode.OK, navigated.StatusCode);
+        Assert.Contains(expected, WebUtility.HtmlDecode(await navigated.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Internal_render_failure_returns_generic_500_and_unknown_route_returns_404()
+    {
+        using var factory = new AdminWebApplicationFactory { FailLayoutProgramRead = true };
+        await factory.EnsureDatabaseCreatedAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+        client.DefaultRequestHeaders.Add("Cookie", await factory.CreateTenantAdminCookieAsync());
+        using var failure = await client.GetAsync("/dashboard");
+        Assert.Equal(HttpStatusCode.InternalServerError, failure.StatusCode);
+        Assert.Equal("application/problem+json", failure.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain("Simulated layout failure", await failure.Content.ReadAsStringAsync());
+
+        using var missing = await client.GetAsync("/qa-nonexistent-page");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]
@@ -2080,10 +2122,12 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         private readonly string _dbName = "LoyaltyCloudAdminRouting-" + Guid.NewGuid().ToString("N");
         private readonly FakeApnService _apn = new();
         private readonly FakeStorageService _storage = new();
+        public bool OverlapLayoutProgramRead { get; init; }
+        public bool FailLayoutProgramRead { get; init; }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Development");
+            builder.UseEnvironment(FailLayoutProgramRead ? "Staging" : "Development");
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
@@ -2122,7 +2166,59 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
                 services.AddSingleton<IPassGeneratorService, FakePassGeneratorService>();
                 services.AddSingleton<IApnService>(_apn);
                 services.AddSingleton<IStorageService>(_storage);
+
+                if (OverlapLayoutProgramRead || FailLayoutProgramRead)
+                {
+                    var implementation = services.Single(service =>
+                        service.ServiceType == typeof(ITenantProgramReadService)).ImplementationType!;
+                    services.RemoveAll<ITenantProgramReadService>();
+                    services.AddScoped<ITenantProgramReadService>(provider =>
+                        FailLayoutProgramRead
+                            ? new FailingProgramRead()
+                            : new OverlappingProgramRead(
+                                (ITenantProgramReadService)ActivatorUtilities.CreateInstance(provider, implementation),
+                                provider.GetRequiredService<IHttpContextAccessor>()));
+                }
             });
+        }
+
+        private sealed class FailingProgramRead : ITenantProgramReadService
+        {
+            public Task<LoyaltyProgramType> GetCurrentAsync(CancellationToken ct = default) =>
+                throw new InvalidOperationException("Simulated layout failure");
+        }
+
+        private sealed class OverlappingProgramRead(
+            ITenantProgramReadService program,
+            IHttpContextAccessor accessor) : ITenantProgramReadService
+        {
+            public async Task<LoyaltyProgramType> GetCurrentAsync(CancellationToken ct = default)
+            {
+                // The InMemory provider calls the projection inside EF's query critical section.
+                var db = accessor.HttpContext!.RequestServices.GetRequiredService<AppDbContext>();
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                string HoldQuery(string code)
+                {
+                    entered.TrySetResult();
+                    release.Task.GetAwaiter().GetResult();
+                    return code;
+                }
+
+                Func<string, string> project = HoldQuery;
+                var pending = Task.Run(() => db.GiftCards.AsNoTracking()
+                    .Select(card => project(card.PublicCode)).FirstAsync(ct), ct);
+                try
+                {
+                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                    return await program.GetCurrentAsync(ct);
+                }
+                finally
+                {
+                    release.TrySetResult();
+                    await pending;
+                }
+            }
         }
 
         public async Task EnsureDatabaseCreatedAsync()

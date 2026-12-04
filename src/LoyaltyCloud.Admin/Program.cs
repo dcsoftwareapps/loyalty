@@ -180,7 +180,11 @@ if (app.Environment.IsDevelopment())
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseExceptionHandler(errorApp => errorApp.Run(context =>
+        Results.Problem(
+            statusCode: StatusCodes.Status500InternalServerError,
+            title: "No fue posible procesar la solicitud.")
+        .ExecuteAsync(context)));
     app.UseHsts();
     app.UseHttpsRedirection();
 }
