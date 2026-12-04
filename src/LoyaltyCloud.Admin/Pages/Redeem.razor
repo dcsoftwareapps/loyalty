@@ -10,6 +10,7 @@
 @using LoyaltyCloud.Application.Customers.Queries.GetCustomerBySerial
 @using LoyaltyCloud.Application.Redemptions.Commands.RedeemReward
 @using LoyaltyCloud.Application.Redemptions.Queries.GetRedemptionCatalog
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject AdminApiClient AdminApi
 @inject IJSRuntime JS
 @inject ILogger<Redeem> Logger
@@ -68,14 +69,6 @@
     {
         <CustomerCard Customer="customer" />
 
-        @if (success is not null)
-        {
-            <div class="kb-form-success" style="margin-top:18px;">
-                <strong>Canje realizado correctamente.</strong>
-                <div>@FormatSuccess(success)</div>
-                <div>Nuevo saldo: @success.RemainingPoints.ToString("N0") pts</div>
-            </div>
-        }
 
         <section class="kb-card" style="margin-top:18px;">
             <h2>Tipo de canje</h2>
@@ -105,7 +98,7 @@
                     <div>
                         <label for="monetary-points">Puntos a canjear</label>
                         <input id="monetary-points" type="number" min="0" step="@PointUnit"
-                               @bind="monetaryPoints" @bind:event="oninput" />
+                               @bind="monetaryPoints" @bind:after="MarkMonetaryEdited" @bind:event="oninput" />
                     </div>
                     <button type="button" class="kb-btn kb-btn--ghost" @onclick="UseAllPoints" disabled="@(busy || UsablePoints <= 0)">
                         Usar todos
@@ -118,7 +111,7 @@
                     <p class="kb-muted" style="margin-bottom:0;">Aplica este importe manualmente en la caja/POS antes de confirmar.</p>
                 </div>
 
-                @if (MonetaryValidationError is not null)
+                @if (monetaryEdited && MonetaryValidationError is not null)
                 {
                     <div class="kb-form-error" style="margin-top:14px;">@MonetaryValidationError</div>
                 }
@@ -219,7 +212,6 @@
     private CustomerDetailDto? customer;
     private IReadOnlyList<RewardCatalogItemDto>? catalog;
     private RewardCatalogItemDto? selectedReward;
-    private RedemptionResponse? success;
     private RedemptionMode redemptionMode = RedemptionMode.MonetaryDiscount;
     private decimal? pointsPerPesoUnit;
     private int monetaryPoints;
@@ -259,6 +251,9 @@
     private string RateLabel => PointUnit > 0
         ? $"{PointUnit:N0} puntos = $1.00 MXN"
         : "Configuracion no disponible";
+
+    private bool monetaryEdited;
+    private void MarkMonetaryEdited() => monetaryEdited = true;
 
     private string? MonetaryValidationError
     {
@@ -360,7 +355,6 @@
 
         serialInput = serial;
         errorMessage = null;
-        success = null;
         selectedReward = null;
         busy = true;
         var operation = "customer";
@@ -410,6 +404,7 @@
             catalog = catalogResult.Value;
             pointsPerPesoUnit = ReadPointsPerPesoUnit(configResult.Value);
             monetaryPoints = 0;
+            monetaryEdited = false;
             redemptionMode = RedemptionMode.MonetaryDiscount;
         }
         catch (Exception ex)
@@ -441,7 +436,6 @@
     {
         redemptionMode = mode;
         selectedReward = null;
-        success = null;
         errorMessage = null;
     }
 
@@ -472,8 +466,9 @@
                 return;
             }
 
-            success = result.Value;
+            await Toast.SuccessAsync($"{FormatSuccess(result.Value)} Nuevo saldo: {result.Value.RemainingPoints:N0} pts.");
             monetaryPoints = 0;
+            monetaryEdited = false;
             await RefreshAfterRedemptionAsync(serial);
         }
         finally
@@ -503,7 +498,7 @@
                 return;
             }
 
-            success = result.Value;
+            await Toast.SuccessAsync($"{FormatSuccess(result.Value)} Nuevo saldo: {result.Value.RemainingPoints:N0} pts.");
             selectedReward = null;
             await RefreshAfterRedemptionAsync(serial);
         }
@@ -531,9 +526,9 @@
         customer = null;
         catalog = null;
         selectedReward = null;
-        success = null;
         redemptionMode = RedemptionMode.MonetaryDiscount;
         monetaryPoints = 0;
+        monetaryEdited = false;
         pointsPerPesoUnit = null;
         serialInput = string.Empty;
         errorMessage = null;

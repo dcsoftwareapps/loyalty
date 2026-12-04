@@ -20,6 +20,7 @@ using Moq;
 using Xunit;
 using ConfigPage = AdminApp::LoyaltyCloud.Admin.Pages.Config;
 using AdminApiClient = AdminApp::LoyaltyCloud.Admin.Services.AdminApiClient;
+using AdminToast = AdminApp::LoyaltyCloud.Admin.Services.AdminToast;
 
 namespace LoyaltyCloud.Tests.Integration;
 
@@ -44,7 +45,8 @@ public sealed class StampWalletConfigRenderTests
         await using var services = new ServiceCollection().AddLogging().AddSingleton(visuals.Object).AddSingleton(programs.Object)
             .AddSingleton(sender.Object).AddSingleton<AuthenticationStateProvider>(new Auth())
             .AddSingleton(new AdminApp::LoyaltyCloud.Admin.Auth.AdminCurrentUserService(new Microsoft.AspNetCore.Http.HttpContextAccessor()))
-            .AddSingleton<Microsoft.JSInterop.IJSRuntime>(Mock.Of<Microsoft.JSInterop.IJSRuntime>()).BuildServiceProvider();
+            .AddSingleton<Microsoft.JSInterop.IJSRuntime>(Mock.Of<Microsoft.JSInterop.IJSRuntime>())
+            .AddSingleton<AdminToast>().BuildServiceProvider();
         await using var renderer = new Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure.StaticHtmlRenderer(services, services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
         var page = new AdminApp::LoyaltyCloud.Admin.Pages.Stamps();
         foreach (var property in page.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
@@ -87,6 +89,7 @@ public sealed class StampWalletConfigRenderTests
             .AddSingleton(programs.Object).AddSingleton(read.Object).AddSingleton(levels.Object)
             .AddSingleton(sender.Object).AddSingleton(Mock.Of<ILevelProgressService>())
             .AddSingleton(Api(http)).AddSingleton<Microsoft.JSInterop.IJSRuntime>(Mock.Of<Microsoft.JSInterop.IJSRuntime>())
+            .AddSingleton<AdminToast>()
             .BuildServiceProvider();
         await using var renderer = new Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure.StaticHtmlRenderer(services, services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
         var component = new ConfigPage();
@@ -121,6 +124,8 @@ public sealed class StampWalletConfigRenderTests
         var page = new ConfigPage();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(ConfigPage).GetProperty("Api", flags)!.SetValue(page, Api(http));
+        typeof(ConfigPage).GetProperty("Toast", flags)!.SetValue(page, new AdminToast(
+            Mock.Of<Microsoft.JSInterop.IJSRuntime>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminToast>.Instance));
         void Set(string field, object value) => typeof(ConfigPage).GetField(field, flags)!.SetValue(page, value);
         Set("isPoints", type == LoyaltyProgramType.Points); Set("branding", branding);
         Set("walletBackgroundColor", "#123456"); Set("walletLogoScalePercent", 80);

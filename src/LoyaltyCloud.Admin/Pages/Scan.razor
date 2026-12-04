@@ -10,6 +10,7 @@
 @using LoyaltyCloud.Application.Points.Commands.AddPoints
 @using LoyaltyCloud.Common.Services
 @inject AdminApiPointsClient PointsApi
+@inject AdminToast Toast
 @inject AdminApiClient AdminApi
 @inject IDateTimeProvider Dt
 @inject IJSRuntime JS
@@ -62,15 +63,6 @@
     {
         <CustomerCard Customer="customer" />
 
-        @if (lastSuccess is not null)
-        {
-            <div class="kb-form-success" style="margin-top:24px;">
-                <strong>+@lastSuccess.PointsAdded pts.</strong>
-                @if (lastSuccess.BirthdayBonusApplied) { <span> Doble por cumpleaños!</span> }
-                @if (lastSuccess.LeveledUp) { <span> - Nuevo nivel: @lastSuccess.Level</span> }
-            </div>
-        }
-
         <div class="kb-form-row" style="margin-top:24px;">
             <div>
                 <label for="amount">Monto de la compra (MXN)</label>
@@ -78,11 +70,17 @@
                        value="@amountInput" @oninput="HandleAmountInput" placeholder="0.00" />
             </div>
 
-            @if (PurchaseAmount > 0)
+            @if (preview is not null)
             {
                 <p style="text-align:center;color:var(--kb-ink-muted);margin:0;">
-                    Sumará aprox. <strong style="color:var(--kb-ink);">@PreviewPoints pts</strong>
+                    Sumará aprox. <strong style="color:var(--kb-ink);">@preview.Points pts</strong>
+                    @if (preview.CampaignName is not null) { <span> · @preview.CampaignName</span> }
+                    else if (preview.BirthdayApplied) { <span> · Bonificación de cumpleaños</span> }
                 </p>
+            }
+            else if (PurchaseAmount > 0)
+            {
+                <p class="kb-muted" role="status">@(previewRequest is not null ? "Calculando estimación…" : "Estimación no disponible. Los puntos se calculan al confirmar.")</p>
             }
 
             <button class="kb-btn kb-btn--primary kb-btn--large kb-btn--block"
@@ -107,7 +105,8 @@
     private string serialInput = string.Empty;
     private CustomerDetailDto? customer;
     private string amountInput = string.Empty;
-    private AddPointsResponse? lastSuccess;
+    private PurchasePointsPreview? preview;
+    private CancellationTokenSource? previewRequest;
     private string? errorMessage;
     private string? scannerMessage;
     private bool busy;
@@ -121,17 +120,6 @@
         {
             serialInput = Serial;
             await SearchAsync();
-        }
-    }
-
-    private int PreviewPoints
-    {
-        get
-        {
-            var purchaseAmount = PurchaseAmount;
-            if (customer is null || purchaseAmount <= 0) return 0;
-            var basePts = (int)(purchaseAmount / 10);
-            return customer.IsBirthMonth ? basePts * 2 : basePts;
         }
     }
 
@@ -211,7 +199,7 @@
         }
 
         customer = result.Value;
-        lastSuccess = null;
+        ClearPreview();
     }
 
     private async Task HandleSerialKeyDownAsync(KeyboardEventArgs e)
@@ -236,7 +224,10 @@
             return;
         }
 
-        lastSuccess = result.Value;
+        var award = result.Value;
+        var message = $"Compra registrada. Sumaste {award.PointsAdded:N0} puntos.";
+        if (award.LeveledUp) message += $" Nuevo nivel: {award.Level}.";
+        await Toast.SuccessAsync(message);
         var refreshed = await FetchCustomerAsync(serial);
         if (refreshed.IsSuccess)
         {
@@ -248,6 +239,7 @@
         }
 
         amountInput = string.Empty;
+        ClearPreview();
         busy = false;
     }
 
@@ -259,15 +251,43 @@
         customer = null;
         amountInput = string.Empty;
         serialInput = string.Empty;
-        lastSuccess = null;
+        ClearPreview();
         errorMessage = null;
         scannerMessage = null;
     }
 
-    private void HandleAmountInput(ChangeEventArgs e)
+    private async Task HandleAmountInput(ChangeEventArgs e)
     {
         amountInput = e.Value?.ToString() ?? string.Empty;
         errorMessage = null;
+        ClearPreview();
+        if (customer is null || PurchaseAmount is <= 0 or >= 1_000_000) return;
+
+        using var request = new CancellationTokenSource();
+        previewRequest = request;
+        var query = new PreviewPurchasePointsQuery(customer.SerialNumber, PurchaseAmount);
+        try
+        {
+            await Task.Delay(250, request.Token);
+            var result = await AdminApi.PostAsJsonAsync<PreviewPurchasePointsQuery, PurchasePointsPreview>(
+                "api/points/preview", query, request.Token);
+            if (!request.IsCancellationRequested && result.IsSuccess) preview = result.Value;
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpRequestException) { }
+        catch (System.Text.Json.JsonException) { }
+        finally
+        {
+            if (ReferenceEquals(previewRequest, request)) previewRequest = null;
+        }
+    }
+
+    private void ClearPreview()
+    {
+        var request = previewRequest;
+        previewRequest = null;
+        request?.Cancel();
+        preview = null;
     }
 
     private async Task StopScannerAsync()
@@ -305,6 +325,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        ClearPreview();
         await StopScannerAsync();
         dotNetRef?.Dispose();
     }

@@ -7,6 +7,7 @@
 @using LoyaltyCloud.Application.Common.Interfaces
 @using LoyaltyCloud.Admin.Services
 @using System.Globalization
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject ISender Sender
 @inject AdminApiClient Api
 @inject ITenantLoyaltyLevelReadService TenantLevels
@@ -26,7 +27,6 @@
     </button>
 </div>
 
-@if (successMsg is not null) { <div class="kb-form-success">@successMsg</div> }
 @if (errorMsg is not null) { <div class="kb-form-error">@errorMsg</div> }
 
 @if (showForm)
@@ -216,7 +216,6 @@ else
     private Guid? editingId;
     private string rewardSearch = string.Empty;
     private string rewardStatusFilter = RewardFilterAll;
-    private string? successMsg;
     private string? errorMsg;
     private bool showForm;
     private bool busy;
@@ -312,7 +311,7 @@ else
             return;
         }
 
-        successMsg = editingId.HasValue ? "Recompensa actualizada." : "Recompensa creada.";
+        await Toast.SuccessAsync(editingId.HasValue ? "Recompensa actualizada." : "Recompensa creada.");
         showForm = false;
         editingId = null;
         form = RewardFormModel.CreateDefault();
@@ -332,7 +331,7 @@ else
             return;
         }
 
-        successMsg = "Recompensa activada.";
+        await Toast.SuccessAsync("Recompensa activada.");
         await ReloadAsync();
     }
 
@@ -349,7 +348,7 @@ else
             return;
         }
 
-        successMsg = "Recompensa desactivada.";
+        await Toast.SuccessAsync("Recompensa desactivada.");
         await ReloadAsync();
     }
 
@@ -419,7 +418,6 @@ else
 
     private void ClearMessages()
     {
-        successMsg = null;
         errorMsg = null;
         validationErrors.Clear();
     }

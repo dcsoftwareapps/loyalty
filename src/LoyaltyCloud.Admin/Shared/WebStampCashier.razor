@@ -13,7 +13,7 @@
 
 @if (flow is not null)
 {
-    <LoyaltyCloud.Shared.StampCashierPanel Flow="flow" Scan="ScanAsync" ParseSerial="ParseSerial" LockedChanged="OnLockedChangedAsync" RewardShortNames="rewardShortNames">
+    <LoyaltyCloud.Shared.StampCashierPanel Flow="flow" Scan="ScanAsync" ParseSerial="ParseSerial" LockedChanged="OnLockedChangedAsync" RewardShortNames="rewardShortNames" Succeeded="ShowSuccessAsync">
         <ScannerContent>
             @if (scanning)
             {
@@ -25,6 +25,8 @@
 }
 
 @code {
+    [Inject] private LoyaltyCloud.Admin.Services.AdminToast Toast { get; set; } = default!;
+    private async Task ShowSuccessAsync(string message) => await Toast.SuccessAsync(message);
     [Parameter, EditorRequired] public Func<string?, string?> ParseSerial { get; set; } = default!;
     [Parameter] public EventCallback<bool> LockedChanged { get; set; }
     private StampCashierFlow? flow;

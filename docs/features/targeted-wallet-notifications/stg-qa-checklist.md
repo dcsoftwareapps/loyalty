@@ -13,9 +13,34 @@
 6. Choose the test tenant's **Todos los clientes** audience, preview its count and send sequentially. Confirm both provider types receive only the test broadcast. Do not run concurrent Google campaigns within 24 hours.
 7. Filter by birthdays today, week, month and day/month range; include customers inside and outside the period. Check Feb 29 behavior in nonleap and leap years. Then test points, levels, stamps, available rewards and inactivity, both alone and combined. Verify preview counts match the intended cards before confirming.
 8. Try an empty selection and an invalid/foreign tenant customer ID. Neither may send or silently expand to a broadcast. Double click confirmation; only one campaign should persist.
-9. Open history: inspect audience exclusions, Apple/Google cards, accepted provider requests, pending/failed deliveries and reasons. Accepted does not mean displayed on a phone.
+9. Open history and inspect eligible cards, accepted provider requests and pending or failed deliveries. Compare exclusions in server diagnostics when needed. Confirm display separately on the device.
 10. Check normal Points, Stamps, Gift Cards and operational Wallet updates. Record redacted card IDs, screenshots and timestamps of selected and negative-control cards. Stop QA on any cross-tenant or unselected delivery.
 
 ## Before production
 
 Remove the STG flag and build a verified customer opt-in/withdrawal flow. Revalidate the production consent gate and Google frequency behavior before a production rollout.
+
+## Admin QA follow-up
+
+- **BUG-001 / UX-004:** Preview an audience with zero eligible recipients and
+  verify the explanation next to the send button. Send and schedule a message
+  with eligible test cards. Double-click confirm and verify a single history
+  entry. Verify device delivery separately and check that excluded Wallet
+  counts are absent from the owner UI.
+- **BUG-002:** Open `/giftcards` and `/giftcards/redeem` in Demo Puntos with
+  the feature enabled. Look up an issued test card by code and QR, redeem part
+  of the balance, then compare the displayed balance, movement and Wallet pass.
+  Leave STG email settings as configured. If either route returns HTTP 500,
+  collect the Admin exception and stack trace for that path and the UTC
+  reproduction time. These failures did not reproduce in the local HTTP tests.
+- **UX-001 / UX-003:** Verify the point conversion label and redeem 20 out of
+  60 points at 10 points per peso. Confirm the resulting 40-point balance,
+  the toast, and that validation resumes only after editing the amount.
+- **UX-002:** On a narrow and a desktop viewport, scroll before saving and
+  verify the toast stays visible, closes manually and disappears after five
+  seconds. Check points, rewards, levels, messages, stamps and Gift Cards.
+- **UX-005:** Open customer detail in both programs. Check birthday editing,
+  message labels, point progress and the absence of audit data in the UI.
+- **UX-006:** Preview and confirm a normal purchase and one during a double
+  points campaign. Compare the estimate with the recorded movement. Cashier
+  mobile has no pre-purchase estimate, so verify its confirmed totals.

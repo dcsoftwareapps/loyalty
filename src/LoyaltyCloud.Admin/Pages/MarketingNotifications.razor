@@ -16,6 +16,8 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Mvc
 @inject AdminApiClient Api
+@inject AdminToast Toast
+@inject ILogger<MarketingNotifications> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ITenantRepository Tenants
 @inject ITenantLoyaltyLevelReadService TenantLevels
@@ -27,7 +29,7 @@
     <div>
         <h1>Mensajes personalizados</h1>
         <p class="kb-muted" style="margin-top:-8px;">
-            Envía mensajes a clientes con tarjetas Apple Wallet registradas u objetos Google Wallet activos.
+            Envía mensajes a los clientes que pueden recibirlos en su tarjeta digital.
         </p>
     </div>
     <button class="kb-btn kb-btn--primary" @onclick="ToggleForm" disabled="@busy">
@@ -35,12 +37,11 @@
     </button>
 </div>
 
-@if (successMsg is not null) { <div class="kb-form-success">@successMsg</div> }
-@if (errorMsg is not null) { <div class="kb-form-error">@errorMsg</div> }
+@if (!showForm && errorMsg is not null) { <div class="kb-form-error" role="alert">@errorMsg</div> }
 
 @if (showForm)
 {
-    <section class="kb-card" style="margin-bottom:24px;">
+    <section class="kb-card" style="margin-bottom:24px;" aria-busy="@busy">
         <h2>Mensaje</h2>
         @if (validationErrors.Count > 0)
         {
@@ -218,38 +219,25 @@
             </div>
         }
 
+        @if (busy)
+        {
+            <p role="status">Procesando mensaje…</p>
+        }
+        @if (errorMsg is not null)
+        {
+            <div class="kb-form-error" role="alert">@errorMsg</div>
+        }
         @if (!confirmSend)
         {
-            <button class="kb-btn kb-btn--primary" @onclick="RequestConfirmationAsync" disabled="@busy">
-                @(form.SendImmediately ? "Enviar mensaje" : "Programar mensaje")
+            <button type="button" class="kb-btn kb-btn--primary" @onclick="RequestConfirmationAsync" disabled="@busy">
+                Revisar destinatarios
             </button>
         }
 
-        @if (confirmSend && preview is not null)
+        @if (preview is not null)
         {
-            <div style="margin-top:16px;padding:16px;border:1px solid #eee;border-radius:8px;background:rgb(250,248,244);">
-                <div class="kb-muted" style="font-size:.78rem;text-transform:uppercase;">Audiencia</div>
-                <p style="font-size:1.25rem;font-weight:700;margin:4px 0 12px;">@($"{preview.TotalRecipients:N0} destinatarios")</p>
-                <div class="kb-actions-inline" style="gap:16px;">
-                    @if (CustomNotificationCampaign.IsTargetedAudience(form.AudienceType))
-                    {
-                        <span class="kb-muted">@($"Coinciden: {preview.MatchedCustomers:N0} · inactivos: {preview.ExcludedInactive:N0} · sin consentimiento: {preview.ExcludedNoConsent:N0}")</span>
-                    }
-                    <span class="kb-muted">@($"Apple Wallet: {preview.AppleRecipients:N0}")</span>
-                    <span class="kb-muted">@($"Google Wallet: {preview.GoogleRecipients:N0}")</span>
-                    <span class="kb-muted">@($"Sin Wallet: {preview.ExcludedWithoutDeviceRegistration:N0}")</span>
-                </div>
-                <p class="kb-muted" style="margin:10px 0 0;">@preview.Criteria</p>
-                @if (preview.Warnings.Count > 0)
-                {
-                    <div class="kb-form-error" style="margin-top:12px;">
-                        @foreach (var warning in preview.Warnings)
-                        {
-                            <div>@warning</div>
-                        }
-                    </div>
-                }
-            </div>
+            <CampaignAudienceSummary TotalRecipients="preview.TotalRecipients"
+                                     ConsentBypassedForStaging="preview.ConsentBypassedForStaging" />
         }
 
         @if (confirmSend)
@@ -325,7 +313,6 @@
                                     {
                                         <div>@($"{selectedCustomers.Count} clientes seleccionados")</div>
                                     }
-                                    <div>@($"{audience.ExcludedInactive + audience.ExcludedNoConsent + audience.ExcludedNoWallet} clientes excluidos: {audience.ExcludedInactive} inactivos, {audience.ExcludedNoConsent} sin consentimiento, {audience.ExcludedNoWallet} sin Wallet alcanzable")</div>
                                     <div>@($"Tarjetas elegibles: Apple {audience.AppleEligibleCards} · Google {audience.GoogleEligibleCards}")</div>
                                 }
                                 else
@@ -379,7 +366,6 @@
     private string? requestId;
     private IReadOnlyList<TenantLoyaltyLevelDto> levelOptions = [];
     private readonly List<string> validationErrors = new();
-    private string? successMsg;
     private string? errorMsg;
     private bool showForm;
     private bool busy;
@@ -409,6 +395,11 @@
             }
 
             campaigns = result.Value;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error en mensajes personalizados: {Operation}", nameof(LoadAsync));
+            errorMsg = "No pudimos cargar el historial de mensajes. Inténtalo de nuevo.";
         }
         finally
         {
@@ -455,7 +446,7 @@
     private string CurrentFormSnapshot() => JsonSerializer.Serialize(new
     {
         form.AudienceType, form.ShortMessage, form.LongMessage, form.SendImmediately,
-        form.ScheduledAtUtc, form.DisplayUntilUtc,
+        form.ScheduledAtUtc, form.DisplayUntilUtc, form.MinimumPoints, form.PointsExpiringDaysAhead,
         Targeting = CustomNotificationCampaign.IsTargetedAudience(form.AudienceType) ? BuildTargeting() : null
     });
 
@@ -471,6 +462,11 @@
                 new SearchTargetedRecipientsRequest(BuildBrowseCriteria(), recipientPageNumber, 25));
             if (result.IsFailure) errorMsg = result.Error;
             else recipientPage = result.Value;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error en mensajes personalizados: {Operation}", nameof(SearchRecipientsAsync));
+            errorMsg = "No pudimos consultar la audiencia. Inténtalo de nuevo.";
         }
         finally { busy = false; }
     }
@@ -526,7 +522,6 @@
     private void ToggleForm()
     {
         showForm = !showForm;
-        successMsg = null;
         errorMsg = null;
         confirmSend = false;
         recipientPage = null;
@@ -537,14 +532,22 @@
 
     private async Task RequestConfirmationAsync()
     {
-        if (!ValidateForm())
+        if (busy || !ValidateForm())
             return;
 
+        var proposedSnapshot = CurrentFormSnapshot();
         await LoadPreviewAsync();
+
+        if (proposedSnapshot != CurrentFormSnapshot())
+        {
+            preview = null;
+            errorMsg = "Cambiaste el mensaje o la audiencia. Vuelve a revisar los destinatarios.";
+            return;
+        }
 
         if (errorMsg is null && preview?.TotalRecipients > 0)
         {
-            confirmedFormSnapshot = CurrentFormSnapshot();
+            confirmedFormSnapshot = proposedSnapshot;
             requestId = Guid.NewGuid().ToString("N");
             confirmSend = true;
         }
@@ -562,8 +565,8 @@
     {
         busy = true;
         errorMsg = null;
-        successMsg = null;
         confirmSend = false;
+        preview = null;
         try
         {
             var result = await Api.PostAsJsonAsync<PreviewCustomNotificationAudienceRequest, CustomNotificationAudiencePreviewDto>(
@@ -583,6 +586,11 @@
 
             preview = result.Value;
         }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error en mensajes personalizados: {Operation}", nameof(LoadPreviewAsync));
+            errorMsg = "No pudimos revisar la audiencia. Inténtalo de nuevo.";
+        }
         finally
         {
             busy = false;
@@ -591,7 +599,7 @@
 
     private async Task CreateAsync()
     {
-        if (!ValidateForm())
+        if (busy || !confirmSend || preview is not { TotalRecipients: > 0 } || !ValidateForm())
             return;
         if (confirmedFormSnapshot != CurrentFormSnapshot())
         {
@@ -602,7 +610,6 @@
 
         busy = true;
         errorMsg = null;
-        successMsg = null;
         try
         {
             var shortMessage = NormalizeSingleLine(form.ShortMessage);
@@ -629,13 +636,12 @@
 
             if (result.IsFailure)
             {
+                await LoadAsync();
                 errorMsg = result.Error;
                 return;
             }
 
-            successMsg = CustomNotificationCampaign.IsTargetedAudience(form.AudienceType)
-                ? "Audiencia guardada. El envío se procesará en segundo plano."
-                : form.SendImmediately ? "Mensaje enviado." : "Mensaje programado.";
+            var status = result.Value.Status;
             form = CustomMessageForm.CreateDefault(Dates);
             filters = new AudienceFilterForm();
             selectedIds.Clear();
@@ -644,6 +650,12 @@
             confirmSend = false;
             showForm = false;
             await LoadAsync();
+            await ReportProcessingAsync(status);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error en mensajes personalizados: {Operation}", nameof(CreateAsync));
+            errorMsg = "No pudimos confirmar el resultado del envío. Revisa el historial antes de reintentar.";
         }
         finally
         {
@@ -653,9 +665,9 @@
 
     private async Task SendAsync(Guid campaignId)
     {
+        if (busy) return;
         busy = true;
         errorMsg = null;
-        successMsg = null;
         try
         {
             var result = await Api.PostAsync<CustomNotificationCampaignProcessingDto>($"api/custom-notification-campaigns/{campaignId}/send");
@@ -665,8 +677,13 @@
                 return;
             }
 
-            successMsg = "Mensaje enviado.";
             await LoadAsync();
+            await ReportProcessingAsync(result.Value.Status);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error en mensajes personalizados: {Operation}", nameof(SendAsync));
+            errorMsg = "No pudimos confirmar el resultado del envío. Revisa el historial antes de reintentar.";
         }
         finally
         {
@@ -676,9 +693,9 @@
 
     private async Task CancelAsync(Guid campaignId)
     {
+        if (busy) return;
         busy = true;
         errorMsg = null;
-        successMsg = null;
         try
         {
             var result = await Api.PutAsync<CustomNotificationCampaignDto>($"api/custom-notification-campaigns/{campaignId}/cancel");
@@ -688,13 +705,36 @@
                 return;
             }
 
-            successMsg = "Mensaje cancelado.";
+            await Toast.SuccessAsync("Mensaje cancelado.");
             await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error en mensajes personalizados: {Operation}", nameof(CancelAsync));
+            errorMsg = "No pudimos cancelar el mensaje. Revisa el historial antes de reintentar.";
         }
         finally
         {
             busy = false;
         }
+    }
+
+    private async Task ReportProcessingAsync(CustomNotificationCampaignStatus status)
+    {
+        if (status is CustomNotificationCampaignStatus.Failed or CustomNotificationCampaignStatus.PartiallyCompleted)
+        {
+            errorMsg = status == CustomNotificationCampaignStatus.Failed
+                ? "El mensaje se registró, pero el procesamiento falló. Consulta el historial."
+                : "El mensaje se procesó parcialmente. Consulta el resultado en el historial.";
+            return;
+        }
+
+        await Toast.SuccessAsync(status switch
+        {
+            CustomNotificationCampaignStatus.Scheduled => "Mensaje programado.",
+            CustomNotificationCampaignStatus.Completed => "Mensaje procesado. Consulta el resultado en el historial.",
+            _ => "Mensaje registrado para procesamiento."
+        });
     }
 
     private bool ValidateForm()
@@ -747,7 +787,7 @@
     private void OnDisplayUntilChanged(ChangeEventArgs args)
     {
         form.DisplayUntilLocal = args.Value?.ToString() ?? string.Empty;
-        form.DisplayUntilUtc = ParseLocalDateTime(form.DisplayUntilLocal) ?? DateTime.UtcNow.AddDays(7);
+        form.DisplayUntilUtc = ParseLocalDateTime(form.DisplayUntilLocal) ?? default;
     }
 
     private void OnScheduledAtChanged(ChangeEventArgs args)
@@ -761,7 +801,8 @@
         if (string.IsNullOrWhiteSpace(value) || !DateTime.TryParse(value, out var parsed))
             return null;
 
-        return Dates.LocalDateTimeToUtc(parsed);
+        try { return Dates.LocalDateTimeToUtc(parsed); }
+        catch (ArgumentException) { return null; }
     }
 
     private string ToInputValue(DateTime utc) =>
@@ -871,8 +912,8 @@
 
     private static string CampaignStatusText(CustomNotificationCampaignStatus status) => status switch
     {
-        CustomNotificationCampaignStatus.Completed => "Completada",
-        CustomNotificationCampaignStatus.PartiallyCompleted => "Completada parcialmente",
+        CustomNotificationCampaignStatus.Completed => "Procesado",
+        CustomNotificationCampaignStatus.PartiallyCompleted => "Procesado parcialmente",
         CustomNotificationCampaignStatus.Failed => "Fallida",
         CustomNotificationCampaignStatus.Cancelled => "Cancelada",
         CustomNotificationCampaignStatus.Scheduled => "Programada",

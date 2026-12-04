@@ -104,18 +104,16 @@ public sealed class AddPointsHandler : IRequestHandler<AddPointsCommand, Result<
                 $"El monto ${command.PurchaseAmount:0.00} es muy bajo para generar puntos.");
 
         var now = _dt.UtcNow;
-        var isBirthMonth = customer.DateOfBirth.IsBirthMonth(now);
-        var birthdayMultiplier = isBirthMonth ? snapshot.BirthdayMultiplier : 1;
         var campaign = await _campaignSelector.SelectBestAsync(now, command.PurchaseAmount, card.Level, ct);
-        var campaignMultiplier = campaign?.Multiplier ?? 1;
-        var campaignWins = campaign is not null && campaignMultiplier >= birthdayMultiplier && campaignMultiplier > 1;
-        var birthdayWins = isBirthMonth && birthdayMultiplier > campaignMultiplier && birthdayMultiplier > 1;
-        var effectiveMultiplier = Math.Max(1, Math.Max(birthdayMultiplier, campaignMultiplier));
-        var finalPoints = basePoints * effectiveMultiplier;
+        var award = PurchasePointsRules.Select(basePoints, customer.DateOfBirth, now, snapshot.BirthdayMultiplier, campaign);
+        var campaignWins = award.Campaign is not null;
+        var birthdayWins = award.BirthdayApplied;
+        var effectiveMultiplier = award.Multiplier;
+        var finalPoints = award.Points;
         var campaignBonusPoints = campaignWins ? finalPoints - basePoints : 0;
         var bonusType = birthdayWins ? BonusType.Birthday : (BonusType?)null;
-        var campaignId = campaignWins ? campaign!.Id : (Guid?)null;
-        var campaignName = campaignWins ? campaign!.Name : null;
+        var campaignId = award.Campaign?.Id;
+        var campaignName = award.Campaign?.Name;
 
         var previousPoints = card.CurrentPoints;
         card.EarnPoints(finalPoints, TransactionType.Purchase, snapshot, _dt);
