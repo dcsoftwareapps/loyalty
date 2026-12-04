@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Application.Notifications.Custom.Commands.CreateCustomNotificationCampaign;
+using LoyaltyCloud.Common.Services;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Persistence;
@@ -101,13 +102,13 @@ public sealed class StagingTargetedConsentModeTests
 
     [Fact]
     [Trait("Category", "TargetedWalletNotifications")]
-    public async Task Staging_mass_and_birthday_filters_include_authorized_test_cards_without_opt_in()
+    public async Task Staging_birthday_filter_uses_tenant_date_when_utc_is_already_tomorrow()
     {
-        using var factory = new CustomWebApplicationFactory("Staging", true);
+        var utc = new DateTime(2026, 12, 4, 2, 0, 0, DateTimeKind.Utc);
+        using var factory = new CustomWebApplicationFactory("Staging", true, new FixedClock(utc));
         await factory.EnsureDatabaseCreatedAsync();
-        var today = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, DateTime.UtcNow);
-        var other = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId,
-            DateTime.UtcNow.AddMonths(-2));
+        var today = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, utc.AddDays(-1));
+        var tomorrow = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, utc);
 
         await InTenantAsync(factory, async sp =>
         {
@@ -116,8 +117,22 @@ public sealed class StagingTargetedConsentModeTests
                 CustomNotificationCampaign.AudienceFilteredCustomers,
                 new TargetedAudienceCriteria(BirthdayPeriod: "Today"), 25);
             Assert.Contains(birthday.SampleRecipients, x => x.CustomerId == today.CustomerId);
-            Assert.DoesNotContain(birthday.SampleRecipients, x => x.CustomerId == other.CustomerId);
+            Assert.DoesNotContain(birthday.SampleRecipients, x => x.CustomerId == tomorrow.CustomerId);
+        });
+    }
 
+    [Fact]
+    [Trait("Category", "TargetedWalletNotifications")]
+    public async Task Staging_mass_audience_includes_authorized_test_cards_without_opt_in()
+    {
+        using var factory = new CustomWebApplicationFactory("Staging", true);
+        await factory.EnsureDatabaseCreatedAsync();
+        var today = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, new DateTime(2000, 1, 1));
+        var other = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, new DateTime(2000, 2, 1));
+
+        await InTenantAsync(factory, async sp =>
+        {
+            var audience = sp.GetRequiredService<ICustomNotificationAudienceReadService>();
             var massPreview = await audience.PreviewAsync(CustomNotificationCampaign.AudienceAllWalletUsers,
                 null, null, 25);
             Assert.True(massPreview.ConsentBypassedForStaging);
@@ -134,14 +149,20 @@ public sealed class StagingTargetedConsentModeTests
         });
     }
 
+    private sealed class FixedClock(DateTime utcNow) : IDateTimeProvider
+    {
+        public DateTime UtcNow => utcNow;
+        public DateTime Today => utcNow.Date;
+    }
+
     private static async Task<(Guid CustomerId, string ObjectId)> SeedGoogleAsync(
         CustomWebApplicationFactory factory, Guid tenantId, DateTime birthday)
     {
         var id = Guid.NewGuid();
-        var now = DateTime.UtcNow;
         var serial = $"STG-QA-{id:N}";
         var objectId = $"issuer-test.member_{tenantId:N}_{id:N}";
         using var scope = factory.Services.CreateScope();
+        var now = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>().UtcNow;
         scope.ServiceProvider.GetRequiredService<IMutableTenantContext>()
             .SetTenant(tenantId, tenantId == TenantSeed.KBeautyTenantId ? TenantSeed.KBeautySlug : "other-test");
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

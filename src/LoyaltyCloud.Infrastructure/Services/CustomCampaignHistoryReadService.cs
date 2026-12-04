@@ -21,7 +21,7 @@ internal sealed class CustomCampaignHistoryReadService(AppDbContext db, ITenantC
                 equals new { delivery.TenantId, Id = delivery.LoyaltyNotificationId }
             where notification.TenantId == tenantId && notification.CustomNotificationCampaignId.HasValue
                 && ids.Contains(notification.CustomNotificationCampaignId.Value)
-            group delivery by new { CampaignId = notification.CustomNotificationCampaignId.Value, delivery.Channel }
+            group delivery by new { CampaignId = notification.CustomNotificationCampaignId, delivery.Channel }
             into groupRows
             select new
             {
@@ -48,7 +48,7 @@ internal sealed class CustomCampaignHistoryReadService(AppDbContext db, ITenantC
                     delivery.Status == NotificationDeliveryStatus.Cancelled ||
                     delivery.Status == NotificationDeliveryStatus.NoRecipients ||
                     delivery.Status == NotificationDeliveryStatus.Unsupported)
-            group delivery by new { CampaignId = notification.CustomNotificationCampaignId.Value,
+            group delivery by new { CampaignId = notification.CustomNotificationCampaignId,
                 delivery.Channel, delivery.FailureReason } into groupRows
             select new { groupRows.Key.CampaignId, groupRows.Key.Channel,
                 Reason = groupRows.Key.FailureReason!, Count = groupRows.Count() }).ToListAsync(ct);
@@ -57,13 +57,16 @@ internal sealed class CustomCampaignHistoryReadService(AppDbContext db, ITenantC
         var summaries = new Dictionary<Guid, CustomCampaignDeliverySummaryDto>();
         foreach (var campaign in rows.GroupBy(x => x.CampaignId))
         {
+            if (campaign.Key is not Guid campaignId)
+                continue;
+
             CustomCampaignProviderSummaryDto For(NotificationChannel channel)
             {
                 var row = campaign.SingleOrDefault(x => x.Channel == channel);
                 return row is null ? empty : new CustomCampaignProviderSummaryDto(row.Cards,
                     row.Accepted, row.Failed, row.Pending, row.Cancelled, row.Skipped);
             }
-            summaries[campaign.Key] = new CustomCampaignDeliverySummaryDto(
+            summaries[campaignId] = new CustomCampaignDeliverySummaryDto(
                 For(NotificationChannel.AppleWallet), For(NotificationChannel.GoogleWallet),
                 reasons.Where(x => x.CampaignId == campaign.Key)
                     .OrderByDescending(x => x.Count).Take(10)

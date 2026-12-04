@@ -1,6 +1,9 @@
+extern alias ApiApp;
+
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Provisioning;
 using LoyaltyCloud.Common.Constants;
+using LoyaltyCloud.Common.Services;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Persistence;
@@ -27,11 +30,12 @@ namespace LoyaltyCloud.Tests.Integration;
 /// class que la use vía IClassFixture comparte la misma DB; clases distintas
 /// están aisladas.
 /// </summary>
-public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
+public sealed class CustomWebApplicationFactory : WebApplicationFactory<ApiApp::Program>
 {
     private readonly string _dbName = "KBeautyTests-" + Guid.NewGuid().ToString("N");
     private readonly string? _consentPolicyEnvironment;
     private readonly bool _enableStagingConsentBypass;
+    private readonly IDateTimeProvider? _clock;
 
     /// <summary>Fakes accesibles para que los tests verifiquen las llamadas.</summary>
     public FakeApnService Apn { get; } = new();
@@ -41,10 +45,11 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     public CustomWebApplicationFactory() : this(null, false) { }
 
     internal CustomWebApplicationFactory(string? consentPolicyEnvironment,
-        bool enableStagingConsentBypass)
+        bool enableStagingConsentBypass, IDateTimeProvider? clock = null)
     {
         _consentPolicyEnvironment = consentPolicyEnvironment;
         _enableStagingConsentBypass = enableStagingConsentBypass;
+        _clock = clock;
         Environment.SetEnvironmentVariable("Wallet__UseRealPassSigning", "false");
         Environment.SetEnvironmentVariable("Wallet__UseRealApns", "false");
     }
@@ -84,6 +89,11 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            if (_clock is not null)
+            {
+                services.RemoveAll<IDateTimeProvider>();
+                services.AddSingleton<IDateTimeProvider>(_clock);
+            }
             if (_consentPolicyEnvironment is not null)
             {
                 services.RemoveAll<IHostEnvironment>();

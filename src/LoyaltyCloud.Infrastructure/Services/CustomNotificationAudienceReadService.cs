@@ -1,5 +1,6 @@
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Notifications.Custom;
+using LoyaltyCloud.Common.Services;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Configuration;
@@ -17,6 +18,7 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
     private readonly ITenantContext _tenantContext;
     private readonly ITenantLoyaltyLevelReadService _tenantLevels;
     private readonly ILogger<CustomNotificationAudienceReadService> _logger;
+    private readonly IDateTimeProvider _clock;
     private readonly bool _allowUnconsentedStagingRecipients;
 
     public CustomNotificationAudienceReadService(
@@ -25,12 +27,14 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
         ITenantLoyaltyLevelReadService tenantLevels,
         ILogger<CustomNotificationAudienceReadService> logger,
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        IDateTimeProvider clock)
     {
         _db = db;
         _tenantContext = tenantContext;
         _tenantLevels = tenantLevels;
         _logger = logger;
+        _clock = clock;
         _allowUnconsentedStagingRecipients = StagingMarketingConsentPolicy.IsBypassEnabled(configuration, environment);
     }
 

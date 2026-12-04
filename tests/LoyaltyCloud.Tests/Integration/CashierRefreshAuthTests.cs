@@ -1,3 +1,5 @@
+extern alias ApiApp;
+
 using System.Net;
 using System.Net.Http.Json;
 using LoyaltyCloud.API.Auth;
@@ -89,7 +91,7 @@ public sealed class CashierRefreshAuthTests
     private sealed class Env : IAsyncDisposable
     {
         private readonly CustomWebApplicationFactory original=new();
-        public Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory=null!;
+        public Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<ApiApp::Program> Factory=null!;
         public HttpClient Client=null!; public readonly Clock Clock=new(); public Guid Id=Guid.NewGuid(); public Guid UserId=Guid.NewGuid();
         public static async Task<Env> CreateAsync() {
             var e=new Env(); e.Factory=e.original.WithWebHostBuilder(b=>b.ConfigureTestServices(s=>s.AddSingleton<IDateTimeProvider>(e.Clock))); e.Client=e.Factory.CreateClient();

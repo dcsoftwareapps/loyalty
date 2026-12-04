@@ -1,5 +1,8 @@
 # Full-suite failure comparison
 
+This file records the original feature-branch comparison on `c4a4017`.
+For the .NET 10 staging integration, see [the current test record](test-results.md).
+
 Base: c4a4017, with only the unrelated ApnServiceTests options-registration compile fix used identically in the feature test project. Both runs used the same local SDK, dependencies, environment and unrestricted test selection.
 
 Base: 1,126 passed / 36 failed / 1,162 total. Final feature: 1,166 passed / 31 failed / 1,197 total. TRX files: `TestResults/baseline.trx` in the clean baseline worktree and `TestResults/staging-mvp-final2.trx` in the feature worktree (both ignored local artifacts).

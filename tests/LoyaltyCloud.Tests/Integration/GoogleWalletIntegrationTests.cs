@@ -34,7 +34,10 @@ public sealed class GoogleWalletIntegrationTests : IntegrationTestBase
 
         var registered = await registerResponse.Content.ReadFromJsonAsync<PublicJoinResponse>();
         Assert.NotNull(registered);
+        if (withoutPhone)
+            Assert.Null(registered.Phone);
         var serial = registered!.SerialNumber;
+        var customerId = registered.CustomerId;
 
         var saveLinkResponse = await Client.PostAsync(
             $"/api/customers/{serial}/wallets/google/save-link",
@@ -59,7 +62,7 @@ public sealed class GoogleWalletIntegrationTests : IntegrationTestBase
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var wallets = db.MemberDigitalWallets
                 .IgnoreQueryFilters()
-                .Where(w => w.Provider == DigitalWalletProvider.Google)
+                .Where(w => w.CustomerId == customerId && w.Provider == DigitalWalletProvider.Google)
                 .ToList();
             Assert.Single(wallets);
             Assert.Equal(saveLink.ObjectId, wallets[0].ExternalObjectId);
@@ -77,7 +80,7 @@ public sealed class GoogleWalletIntegrationTests : IntegrationTestBase
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.Equal(1, db.MemberDigitalWallets
                 .IgnoreQueryFilters()
-                .Count(w => w.Provider == DigitalWalletProvider.Google));
+                .Count(w => w.CustomerId == customerId && w.Provider == DigitalWalletProvider.Google));
         }
 
         using var addPointsRequest = CreateSignedRequest(
@@ -136,7 +139,7 @@ public sealed class GoogleWalletIntegrationTests : IntegrationTestBase
         Guid CustomerId,
         string SerialNumber,
         string FullName,
-        string Phone,
+        string? Phone,
         bool AlreadyExists,
         string Message,
         string PassDownloadUrl);

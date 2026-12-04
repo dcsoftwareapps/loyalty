@@ -39,12 +39,14 @@ public sealed class GiftCardFeatureToggleTests
     public void Sidebar_OrderAndFeatureEntriesMatchFinalInformationArchitecture()
     {
         var source = Read("src", "LoyaltyCloud.Admin", "Components", "Layout", "MainLayout.razor");
-        var principal = source.IndexOf(">Principal</span>", StringComparison.Ordinal);
-        var programa = source.IndexOf(">Programa</span>", StringComparison.Ordinal);
-        var giftCards = source.IndexOf(">Tarjetas de regalo</span>", StringComparison.Ordinal);
-        var reportes = source.IndexOf(">Reportes</span>", StringComparison.Ordinal);
-        var gestion = source.IndexOf(">Gestión</span>", StringComparison.Ordinal);
-        Assert.True(principal < programa && programa < giftCards && giftCards < reportes && reportes < gestion);
+        int Section(string name) => source.IndexOf($"<span class=\"kb-sidebar-section\">{name}</span>", StringComparison.Ordinal);
+        var principal = Section("Principal");
+        var programa = Section("Programa");
+        var giftCards = Section("Tarjetas de regalo");
+        var reportes = Section("Reportes");
+        var configuracion = Section("Configuración");
+        Assert.True(principal >= 0 && principal < programa && programa < giftCards
+            && giftCards < reportes && reportes < configuracion);
         Assert.Contains("GiftCardFeatureState.Changed", source);
     }
 
@@ -53,10 +55,13 @@ public sealed class GiftCardFeatureToggleTests
     {
         var routes = Read("src", "LoyaltyCloud.Admin", "Routes.razor");
         var redirect = Read("src", "LoyaltyCloud.Admin", "Components", "RedirectUnauthorized.razor");
+        var auth = Read("src", "LoyaltyCloud.Admin", "Auth", "AdminAuthService.cs");
         Assert.Contains("RedirectUnauthorized", routes);
         Assert.Contains("IsAuthenticated == true", redirect);
-        Assert.Contains("principal.IsInRole(TenantUserRoles.Cashier) ? \"/cashier\" : \"/dashboard\"", redirect);
+        Assert.Contains("Auth.GetAuthenticatedLandingPathAsync(principal)", redirect);
         Assert.Contains("Nav.NavigateTo(destination)", redirect);
+        Assert.Contains("if (principal.IsInRole(TenantUserRoles.Cashier)) return \"/cashier\";", auth);
+        Assert.Contains("await ReadPrincipalProgramAsync(principal) == LoyaltyProgramType.Stamps ? \"/cashier\" : \"/dashboard\"", auth);
     }
 
     [Fact]

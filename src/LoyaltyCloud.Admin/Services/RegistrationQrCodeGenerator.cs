@@ -59,8 +59,10 @@ public sealed class RegistrationQrCodeGenerator(
                     var content = box - padding * 2;
                     logo.Mutate(x => x.Resize(new ResizeOptions { Size = new Size(content, content), Mode = ResizeMode.Max }));
                     using var patch = new Image<Rgba32>(box, box, new Rgba32(255, 255, 255));
-                    patch.Mutate(x => x.DrawImage(logo, new Point((box - logo.Width) / 2, (box - logo.Height) / 2), 1));
-                    image.Mutate(x => x.DrawImage(patch, new Point((size - box) / 2, (size - box) / 2), 1));
+                    var patchOffset = (size - box) / 2;
+                    var logoOffset = new Point((size - logo.Width) / 2 - patchOffset, (size - logo.Height) / 2 - patchOffset);
+                    patch.Mutate(x => x.DrawImage(logo, logoOffset, 1));
+                    image.Mutate(x => x.DrawImage(patch, new Point(patchOffset, patchOffset), 1));
 
                     // Larger QR versions can have an alignment pattern at the center.
                     // Restore every alignment pattern after compositing, so none are covered.

@@ -35,7 +35,8 @@ public sealed class RegistrationQrCodeTests
         var box = (int)(image.Width * .18);
         Assert.True(Math.Max(actualWidth, actualHeight) < box);
         Assert.Equal(new Rgba32(255, 255, 255), image[(image.Width - box) / 2, (image.Height - box) / 2]);
-        Assert.InRange(Math.Abs((red.Min(p => p.X) + red.Max(p => p.X)) / 2.0 - image.Width / 2.0), 0, 1);
+        Assert.InRange(Math.Abs((red.Min(p => p.X) + red.Max(p => p.X)) / 2.0 - (image.Width - 1) / 2.0), 0, 0.5);
+        Assert.InRange(Math.Abs((red.Min(p => p.Y) + red.Max(p => p.Y)) / 2.0 - (image.Height - 1) / 2.0), 0, 0.5);
         AssertQuietZone(image);
     }
 

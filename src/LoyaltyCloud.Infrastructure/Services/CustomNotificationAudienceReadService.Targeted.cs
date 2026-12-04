@@ -242,10 +242,10 @@ internal sealed partial class CustomNotificationAudienceReadService
         return query;
     }
 
-    private static IQueryable<TargetedRow> ApplyBirthdayFilter(IQueryable<TargetedRow> query,
+    private IQueryable<TargetedRow> ApplyBirthdayFilter(IQueryable<TargetedRow> query,
         TargetedAudienceCriteria criteria, string timeZoneId)
     {
-        var days = BirthdayAudienceDates.Resolve(criteria, DateTime.UtcNow, timeZoneId).ToList();
+        var days = BirthdayAudienceDates.Resolve(criteria, _clock.UtcNow, timeZoneId).ToList();
         return query.Where(x => x.DateOfBirth != Customer.BirthdayNotCaptured
             && days.Contains(x.DateOfBirth.Month * 100 + x.DateOfBirth.Day));
     }
