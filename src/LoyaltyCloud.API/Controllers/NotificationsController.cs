@@ -70,6 +70,9 @@ public sealed class NotificationsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] NotificationRequest body, CancellationToken ct)
     {
+        if (body.Type is { } requestedType && requestedType != NotificationType.Custom)
+            return BadRequest(new ProblemDetails { Title = "Crear notificación",
+                Detail = "Las notificaciones operativas se generan automáticamente; este formulario solo admite mensajes personalizados." });
         var result = await _sender.Send(new CreateNotificationCommand(
             body.SerialNumber,
             body.Type ?? NotificationType.Custom,

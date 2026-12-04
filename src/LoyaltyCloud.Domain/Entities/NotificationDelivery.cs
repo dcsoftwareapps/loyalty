@@ -13,6 +13,7 @@ public class NotificationDelivery : Entity, ITenantOwned
     public DateTime CreatedAt { get; private set; }
     public DateTime? AttemptedAt { get; private set; }
     public DateTime? CompletedAt { get; private set; }
+    public DateTime? RetryAfterUtc { get; private set; }
     public int AttemptCount { get; private set; }
     public int DevicesFound { get; private set; }
     public int PushesAttempted { get; private set; }
@@ -53,7 +54,8 @@ public class NotificationDelivery : Entity, ITenantOwned
         int pushesAccepted = 0,
         int pushesFailed = 0,
         string? providerReference = null,
-        string? failureReason = null)
+        string? failureReason = null,
+        DateTime? retryAfterUtc = null)
     {
         Status = status;
         CompletedAt = nowUtc;
@@ -63,6 +65,7 @@ public class NotificationDelivery : Entity, ITenantOwned
         PushesFailed = pushesFailed;
         ProviderReference = string.IsNullOrWhiteSpace(providerReference) ? null : providerReference.Trim();
         FailureReason = string.IsNullOrWhiteSpace(failureReason) ? null : failureReason.Trim();
+        RetryAfterUtc = retryAfterUtc;
     }
 
     public void ResetForRetry()
@@ -73,6 +76,7 @@ public class NotificationDelivery : Entity, ITenantOwned
         Status = NotificationDeliveryStatus.Pending;
         CompletedAt = null;
         FailureReason = null;
+        RetryAfterUtc = null;
     }
 
     public void ResetStuckProcessing(DateTime staleBeforeUtc)
@@ -85,6 +89,6 @@ public class NotificationDelivery : Entity, ITenantOwned
         FailureReason = null;
     }
 
-    public void Cancel(DateTime nowUtc) =>
-        MarkCompleted(NotificationDeliveryStatus.Cancelled, nowUtc, failureReason: "Cancelada.");
+    public void Cancel(DateTime nowUtc, string reason = "Cancelada.") =>
+        MarkCompleted(NotificationDeliveryStatus.Cancelled, nowUtc, failureReason: reason);
 }

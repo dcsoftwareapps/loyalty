@@ -64,7 +64,12 @@ public sealed partial class QuickHelpQrCodeTests
         var source = SvgQrLuminanceSource.FromSvg(svg, pixelsPerModule: 8);
         var bitmap = new BinaryBitmap(new HybridBinarizer(source));
         var reader = new MultiFormatReader();
-        var result = reader.decode(bitmap);
+        // The raster comes directly from the SVG on a clean, axis-aligned grid.
+        // Decode the QR modules without simulating camera finder-pattern detection.
+        var result = reader.decode(bitmap, new Dictionary<DecodeHintType, object>
+        {
+            [DecodeHintType.PURE_BARCODE] = true
+        });
         return result?.Text;
     }
 

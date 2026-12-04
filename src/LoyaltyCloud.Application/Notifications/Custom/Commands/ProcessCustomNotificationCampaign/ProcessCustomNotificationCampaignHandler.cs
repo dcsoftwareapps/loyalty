@@ -58,6 +58,13 @@ public sealed class ProcessCustomNotificationCampaignHandler
                 return Result.Ok(ToProcessingDto(campaign, warnings));
             }
 
+            // A targeted campaign already has a durable, immutable recipient snapshot.
+            // Never resolve its filters again on send/retry.
+            if (LoyaltyCloud.Domain.Entities.CustomNotificationCampaign.IsTargetedAudience(campaign.AudienceType))
+                return campaign.Status == CustomNotificationCampaignStatus.Processing
+                    ? Result.Ok(ToProcessingDto(campaign, warnings))
+                    : Result.Fail<CustomNotificationCampaignProcessingDto>("La audiencia dirigida aún no está preparada. Revisa la campaña.");
+
             var recipients = await _audience.ResolveRecipientsAsync(
                 campaign.AudienceType,
                 campaign.MinimumPoints,

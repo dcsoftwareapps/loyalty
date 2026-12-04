@@ -132,6 +132,8 @@ public sealed class MTLevel5DynamicCampaignAudienceTests : IClassFixture<CustomW
 
         var preview = await PreviewAudienceAsync("Platinum");
 
+        Assert.True(preview.IsSuccess, preview.Error);
+
         Assert.DoesNotContain(preview.Value.SampleRecipients, r => r.SerialNumber == "KB-MTL5-C");
         Assert.Contains(preview.Value.SampleRecipients, r => r.SerialNumber == "KB-MTL5-D");
         Assert.Contains(preview.Value.SampleRecipients, r => r.SerialNumber == "KB-MTL5-E");
@@ -238,6 +240,8 @@ public sealed class MTLevel5DynamicCampaignAudienceTests : IClassFixture<CustomW
 
             db.Customers.Add(customer);
             db.LoyaltyCards.Add(card);
+            db.CustomerMarketingConsents.Add(new CustomerMarketingConsent(Guid.NewGuid(), TenantSeed.KBeautyTenantId,
+                customer.Id, true, now, "test-explicit-opt-in", "wallet-promotions-v1"));
             db.DeviceRegistrations.Add(new DeviceRegistration(
                 Guid.NewGuid(),
                 TenantSeed.KBeautyTenantId,

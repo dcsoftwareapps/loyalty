@@ -28,6 +28,27 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
             .Include(n => n.Deliveries)
             .FirstOrDefaultAsync(n => n.TenantId == _tenantContext.RequireTenantId() && n.CorrelationId == correlationId, ct);
 
+    public async Task<bool> TryClaimAsync(Guid id, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var tenantId = _tenantContext.RequireTenantId();
+        var staleBefore = nowUtc.AddMinutes(-15);
+        var query = _db.LoyaltyNotifications.Where(n => n.TenantId == tenantId && n.Id == id &&
+            (n.Status == NotificationStatus.Pending || n.Status == NotificationStatus.Failed ||
+             n.Status == NotificationStatus.PartiallyDelivered ||
+             (n.Status == NotificationStatus.Processing && n.ProcessingStartedAt < staleBefore)));
+        if (string.Equals(_db.Database.ProviderName, "Microsoft.EntityFrameworkCore.InMemory", StringComparison.Ordinal))
+        {
+            var notification = await query.SingleOrDefaultAsync(ct);
+            if (notification is null) return false;
+            notification.MarkProcessing(nowUtc);
+            await _db.SaveChangesAsync(ct);
+            return true;
+        }
+        return await query.ExecuteUpdateAsync(setters => setters
+            .SetProperty(n => n.Status, NotificationStatus.Processing)
+            .SetProperty(n => n.ProcessingStartedAt, nowUtc), ct) == 1;
+    }
+
     public async Task<IReadOnlyList<LoyaltyNotification>> ListAsync(
         Guid? customerId,
         NotificationType? type,
@@ -80,13 +101,15 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
                           && n.Deliveries.Any(d =>
                               d.Status == NotificationDeliveryStatus.Pending
                               && d.AttemptCount < maxAttempts))
-                         || (n.Status == NotificationStatus.Failed
+                         || ((n.Status == NotificationStatus.Failed || n.Status == NotificationStatus.PartiallyDelivered)
                              && n.Deliveries.Any(d =>
                                  d.Status == NotificationDeliveryStatus.Failed
                                  && d.AttemptCount < maxAttempts
                                  && d.FailureReason != null
-                                 && d.FailureReason.StartsWith(NotificationDeliveryFailureReasons.TransientApnsFailurePrefix)
+                                 && (d.FailureReason.StartsWith(NotificationDeliveryFailureReasons.TransientApnsFailurePrefix)
+                                     || d.FailureReason.StartsWith(NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix))
                                  && d.CompletedAt.HasValue
+                                 && (!d.RetryAfterUtc.HasValue || d.RetryAfterUtc <= nowUtc)
                                  && ((d.AttemptCount == 1 && d.CompletedAt.Value <= retryAttempt1Before)
                                      || (d.AttemptCount == 2 && d.CompletedAt.Value <= retryAttempt2Before)
                                      || (d.AttemptCount >= 3 && d.CompletedAt.Value <= stuckBefore))))

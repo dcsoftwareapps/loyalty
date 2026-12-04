@@ -2,6 +2,7 @@ using LoyaltyCloud.Common.Results;
 using LoyaltyCloud.Application.Customers.Commands.RegisterCustomer;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Repositories;
+using LoyaltyCloud.Application.Common.Interfaces;
 using MediatR;
 
 namespace LoyaltyCloud.Application.Customers.Commands.JoinCustomer;
@@ -11,24 +12,30 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
     private readonly ICustomerRepository _customers;
     private readonly ILoyaltyCardRepository _cards;
     private readonly ISender _sender;
+    private readonly IMarketingConsentWriter _marketingConsent;
+    private readonly IUnitOfWork _uow;
 
     public JoinCustomerHandler(
         ICustomerRepository customers,
         ILoyaltyCardRepository cards,
-        ISender sender)
+        ISender sender,
+        IMarketingConsentWriter marketingConsent,
+        IUnitOfWork uow)
     {
         _customers = customers;
         _cards = cards;
         _sender = sender;
+        _marketingConsent = marketingConsent;
+        _uow = uow;
     }
 
     public async Task<Result<JoinCustomerResponse>> Handle(JoinCustomerCommand command, CancellationToken ct)
     {
-        var phone = CustomerPhoneNormalizer.Normalize(command.Phone);
-        if (string.IsNullOrWhiteSpace(phone))
-            return Result.Fail<JoinCustomerResponse>("El telefono es obligatorio.");
+        var phone = string.IsNullOrWhiteSpace(command.Phone) ? null : CustomerPhoneNormalizer.Normalize(command.Phone);
+        if (phone is not null && (phone.Length < 8 || command.Phone!.Length > 30))
+            return Result.Fail<JoinCustomerResponse>("El telefono debe incluir al menos 8 digitos y no exceder 30 caracteres.");
 
-        var existingCustomer = await _customers.GetByNormalizedPhoneAsync(phone, ct);
+        var existingCustomer = phone is null ? null : await _customers.GetByNormalizedPhoneAsync(phone, ct);
         if (existingCustomer is not null)
         {
             if (!existingCustomer.IsActive)
@@ -41,6 +48,8 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
             if (existingCard is null)
                 return Result.Fail<JoinCustomerResponse>("El cliente existe pero no tiene tarjeta Loyalty.");
 
+            await RecordExistingOptInAsync(existingCustomer.Id, command.MarketingConsentOptIn, ct);
+
             return Result.Ok(new JoinCustomerResponse(
                 existingCustomer.Id,
                 existingCard.SerialNumber,
@@ -51,23 +60,28 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
         }
 
         var fullName = $"{command.FirstName.Trim()} {command.LastName.Trim()}".Trim();
+        // Anonymous registrations still need the existing internal email identity, never a fake phone.
+        var internalEmail = phone is null ? $"customer-{Guid.NewGuid():N}@loyaltycloud.local" : BuildInternalEmail(phone);
         var registerResult = await _sender.Send(new RegisterCustomerCommand(
             FullName: fullName,
-            Email: BuildInternalEmail(phone),
+            Email: internalEmail,
             DateOfBirth: command.BirthdayDay.HasValue && command.BirthdayMonth.HasValue
                 ? new DateTime(2000, command.BirthdayMonth.Value, command.BirthdayDay.Value) : Customer.BirthdayNotCaptured,
             Phone: phone,
-            ReferredBySerialNumber: null), ct);
+            ReferredBySerialNumber: null,
+            MarketingConsentOptIn: command.MarketingConsentOptIn), ct);
 
         if (registerResult.IsFailure)
         {
-            var recoveryResult = await TryRecoverExistingCustomerAsync(phone, command, ct);
+            var recoveryResult = phone is null ? null : await TryRecoverExistingCustomerAsync(phone, command, ct);
             return recoveryResult ?? Result.Fail<JoinCustomerResponse>(registerResult.Errors);
         }
 
-        var createdCustomer = await _customers.GetByNormalizedPhoneAsync(phone, ct);
+        var createdCustomer = phone is null
+            ? await _customers.GetByEmailAsync(internalEmail, ct)
+            : await _customers.GetByNormalizedPhoneAsync(phone, ct);
         if (createdCustomer is null)
-            return Result.Fail<JoinCustomerResponse>("El cliente fue registrado pero no pudo recuperarse por telefono.");
+            return Result.Fail<JoinCustomerResponse>("El cliente fue registrado pero no pudo consultarse.");
 
         return Result.Ok(new JoinCustomerResponse(
             CustomerId: createdCustomer.Id,
@@ -97,6 +111,8 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
         if (existingCard is null)
             return Result.Fail<JoinCustomerResponse>("El cliente existe pero no tiene tarjeta Loyalty.");
 
+        await RecordExistingOptInAsync(existingCustomer.Id, command.MarketingConsentOptIn, ct);
+
         return Result.Ok(new JoinCustomerResponse(
             existingCustomer.Id,
             existingCard.SerialNumber,
@@ -108,4 +124,11 @@ public sealed class JoinCustomerHandler : IRequestHandler<JoinCustomerCommand, R
 
     private static string BuildInternalEmail(string normalizedPhone) =>
         $"phone-{normalizedPhone}@loyaltycloud.local";
+
+    private async Task RecordExistingOptInAsync(Guid customerId, bool optedIn, CancellationToken ct)
+    {
+        if (!optedIn) return;
+        await _marketingConsent.RecordAsync(customerId, true, "public-join-existing", ct);
+        await _uow.SaveChangesAsync(ct);
+    }
 }

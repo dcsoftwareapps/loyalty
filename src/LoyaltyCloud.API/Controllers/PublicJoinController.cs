@@ -50,6 +50,10 @@ public sealed class PublicJoinController : ControllerBase
         if (tenant.Result is not null)
             return tenant.Result;
 
+        if (body.MarketingConsentOptIn)
+            return BadRequest(new ProblemDetails { Title = "Preferencias de mensajes",
+                Detail = "La autorización de mensajes promocionales no está disponible desde esta página." });
+
         var result = await _sender.Send(new JoinCustomerCommand(
             body.FirstName,
             body.LastName,
@@ -150,13 +154,14 @@ public sealed class PublicJoinController : ControllerBase
     public sealed record PublicJoinRequest(
         string FirstName,
         string LastName,
-        string Phone, int? BirthdayDay = null, int? BirthdayMonth = null);
+        string? Phone = null, int? BirthdayDay = null, int? BirthdayMonth = null,
+        bool MarketingConsentOptIn = false);
 
     public sealed record PublicJoinResponse(
         Guid CustomerId,
         string SerialNumber,
         string FullName,
-        string Phone,
+        string? Phone,
         bool AlreadyExists,
         string Message,
         string PassDownloadUrl,

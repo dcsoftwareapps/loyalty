@@ -5,7 +5,10 @@ using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Domain.Repositories;
 using LoyaltyCloud.Infrastructure.Persistence;
+using LoyaltyCloud.Infrastructure.Configuration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace LoyaltyCloud.Infrastructure.Services;
@@ -21,6 +24,7 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly ILogger<LoyaltyNotificationService> _logger;
+    private readonly bool _allowUnconsentedStagingRecipients;
 
     public LoyaltyNotificationService(
         ILoyaltyNotificationRepository notifications,
@@ -31,7 +35,9 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
         IUnitOfWork uow,
         AppDbContext db,
         ITenantContext tenantContext,
-        ILogger<LoyaltyNotificationService> logger)
+        ILogger<LoyaltyNotificationService> logger,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         _notifications = notifications;
         _cards = cards;
@@ -42,6 +48,7 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
         _db = db;
         _tenantContext = tenantContext;
         _logger = logger;
+        _allowUnconsentedStagingRecipients = StagingMarketingConsentPolicy.IsBypassEnabled(configuration, environment);
     }
 
     public async Task<NotificationDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
@@ -109,6 +116,10 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
             ?? throw new InvalidOperationException($"No se encontro tarjeta '{request.SerialNumber}'.");
         var customer = await _customers.GetByIdAsync(card.CustomerId, ct)
             ?? throw new InvalidOperationException("No se encontro cliente asociado.");
+        if (request.Type == NotificationType.Custom && !_allowUnconsentedStagingRecipients &&
+            !await _db.CustomerMarketingConsents.AsNoTracking()
+                .AnyAsync(x => x.TenantId == card.TenantId && x.CustomerId == customer.Id && x.IsOptedIn, ct))
+            throw new InvalidOperationException("El cliente no autorizó mensajes promocionales.");
 
         var channels = request.Channels.Count == 0
             ? [NotificationChannel.AppleWallet]
@@ -153,10 +164,43 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
         if (notification.Status == NotificationStatus.Cancelled)
             return await MapAsync(notification, ct);
 
+        if (notification.Type == NotificationType.Custom)
+        {
+            var exclusion = await GetPromotionalExclusionAsync(notification, ct);
+            if (exclusion is not null)
+                return await CancelIneligibleAsync(notification, exclusion, ct);
+        }
+
         PrepareRetryableWork(notification);
         notification.MarkProcessing(_dt.UtcNow);
         foreach (var delivery in notification.Deliveries.Where(d => d.Status == NotificationDeliveryStatus.Pending))
         {
+            // Consent may be withdrawn while the previous provider call is in flight.
+            if (notification.Type == NotificationType.Custom)
+            {
+                var exclusion = await GetPromotionalExclusionAsync(notification, ct);
+                if (exclusion is not null)
+                    return await CancelIneligibleAsync(notification, exclusion, ct);
+            }
+            if (notification.Type == NotificationType.Custom && delivery.Channel == NotificationChannel.GoogleWallet)
+            {
+                var cutoff = _dt.UtcNow.AddHours(-24);
+                var recentlyMessaged = await (
+                    from previous in _db.LoyaltyNotifications.AsNoTracking()
+                    join sent in _db.NotificationDeliveries.AsNoTracking() on previous.Id equals sent.LoyaltyNotificationId
+                    where previous.TenantId == notification.TenantId && previous.LoyaltyCardId == notification.LoyaltyCardId
+                        && previous.Id != notification.Id && previous.Type == NotificationType.Custom
+                        && sent.Channel == NotificationChannel.GoogleWallet
+                        && sent.Status == NotificationDeliveryStatus.Succeeded && sent.CompletedAt >= cutoff
+                    select sent.Id).AnyAsync(ct);
+                if (recentlyMessaged)
+                {
+                    delivery.MarkProcessing(_dt.UtcNow);
+                    delivery.MarkCompleted(NotificationDeliveryStatus.Failed, _dt.UtcNow,
+                        failureReason: "Límite de mensajes promocionales: máximo uno por pase cada 24 horas.");
+                    continue;
+                }
+            }
             var processor = _processors.FirstOrDefault(p => p.Channel == delivery.Channel);
             if (processor is null)
             {
@@ -183,6 +227,47 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
         _notifications.Update(notification);
         await _uow.SaveChangesAsync(ct);
         _logger.LogInformation("Notification {NotificationId} processed with status {Status}.", notification.Id, notification.Status);
+        return await MapAsync(notification, ct);
+    }
+
+    private async Task<string?> GetPromotionalExclusionAsync(LoyaltyNotification notification, CancellationToken ct)
+    {
+        if (notification.DisplayUntilUtc <= _dt.UtcNow) return "Mensaje vencido.";
+        if (notification.CustomNotificationCampaignId.HasValue && await _db.CustomNotificationCampaigns.AsNoTracking()
+                .AnyAsync(x => x.TenantId == notification.TenantId && x.Id == notification.CustomNotificationCampaignId.Value &&
+                    x.Status == CustomNotificationCampaignStatus.Cancelled, ct))
+            return "Campaña cancelada.";
+        var active = await (from card in _db.LoyaltyCards.AsNoTracking()
+            join customer in _db.Customers.AsNoTracking() on card.CustomerId equals customer.Id
+            where card.TenantId == notification.TenantId && customer.TenantId == notification.TenantId &&
+                card.Id == notification.LoyaltyCardId && customer.Id == notification.CustomerId &&
+                card.IsActive && customer.IsActive
+            select card.Id).AnyAsync(ct);
+        if (!active) return "Cliente o tarjeta inactivos o no elegibles.";
+        if (_allowUnconsentedStagingRecipients) return null;
+        var consent = await _db.CustomerMarketingConsents.AsNoTracking()
+            .Where(x => x.TenantId == notification.TenantId && x.CustomerId == notification.CustomerId)
+            .Select(x => (bool?)x.IsOptedIn).SingleOrDefaultAsync(ct);
+        return consent switch
+        {
+            true => null,
+            false => "Consentimiento promocional revocado.",
+            _ => "Sin consentimiento promocional."
+        };
+    }
+
+    private async Task<NotificationDto> CancelIneligibleAsync(LoyaltyNotification notification, string reason, CancellationToken ct)
+    {
+        foreach (var delivery in notification.Deliveries.Where(x => x.Status is
+                     NotificationDeliveryStatus.Pending or NotificationDeliveryStatus.Failed or NotificationDeliveryStatus.Processing))
+            delivery.Cancel(_dt.UtcNow, reason);
+        if (notification.Deliveries.Any(x => x.Status == NotificationDeliveryStatus.Succeeded))
+            notification.MarkCompleted(NotificationStatus.PartiallyDelivered, _dt.UtcNow,
+                reason);
+        else
+            notification.Cancel(_dt.UtcNow);
+        _notifications.Update(notification);
+        await _uow.SaveChangesAsync(ct);
         return await MapAsync(notification, ct);
     }
 
@@ -219,7 +304,33 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
     {
         var pending = await _notifications.GetPendingDueAsync(_dt.UtcNow, batchSize, maxAttempts, ct);
         foreach (var notification in pending)
-            await ProcessAsync(notification.Id, ct);
+        {
+            if (await _notifications.TryClaimAsync(notification.Id, _dt.UtcNow, ct))
+                await ProcessAsync(notification.Id, ct);
+        }
+        foreach (var campaignId in pending.Where(x => x.CustomNotificationCampaignId.HasValue)
+                     .Select(x => x.CustomNotificationCampaignId!.Value).Distinct())
+        {
+            var campaign = await _db.CustomNotificationCampaigns.SingleOrDefaultAsync(x => x.Id == campaignId, ct);
+            if (campaign?.Status != CustomNotificationCampaignStatus.Processing) continue;
+            var campaignNotifications = _db.LoyaltyNotifications.AsNoTracking()
+                .Where(x => x.CustomNotificationCampaignId == campaignId);
+            var total = await campaignNotifications.CountAsync(ct);
+            var unfinished = await campaignNotifications.AnyAsync(x =>
+                x.Status == NotificationStatus.Pending || x.Status == NotificationStatus.Processing ||
+                ((x.Status == NotificationStatus.Failed || x.Status == NotificationStatus.PartiallyDelivered) && x.Deliveries.Any(d =>
+                    d.Status == NotificationDeliveryStatus.Failed && d.AttemptCount < maxAttempts &&
+                    d.FailureReason != null &&
+                    (d.FailureReason.StartsWith(NotificationDeliveryFailureReasons.TransientApnsFailurePrefix) ||
+                     d.FailureReason.StartsWith(NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix)))), ct);
+            if (unfinished) continue;
+            var succeeded = await campaignNotifications.CountAsync(x => x.Status == NotificationStatus.Delivered ||
+                x.Status == NotificationStatus.PartiallyDelivered, ct);
+            var failed = total - succeeded;
+            campaign.MarkCompleted(_dt.UtcNow, total, succeeded, failed,
+                failed == 0 ? null : $"{failed} mensaje(s) no fueron enviados.");
+            await _uow.SaveChangesAsync(ct);
+        }
         return pending.Count;
     }
 
@@ -231,7 +342,8 @@ internal sealed class LoyaltyNotificationService : ILoyaltyNotificationService
         foreach (var delivery in notification.Deliveries)
         {
             if (delivery.Status == NotificationDeliveryStatus.Failed
-                && delivery.FailureReason?.StartsWith(NotificationDeliveryFailureReasons.TransientApnsFailurePrefix, StringComparison.Ordinal) == true)
+                && (delivery.FailureReason?.StartsWith(NotificationDeliveryFailureReasons.TransientApnsFailurePrefix, StringComparison.Ordinal) == true
+                    || delivery.FailureReason?.StartsWith(NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix, StringComparison.Ordinal) == true))
             {
                 delivery.ResetForRetry();
                 changed = true;

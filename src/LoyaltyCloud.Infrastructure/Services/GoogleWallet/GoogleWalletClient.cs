@@ -276,13 +276,21 @@ internal sealed class GoogleWalletClient : IGoogleWalletClient
             }
         };
 
-        var response = await SendAsync(
+        using var response = await SendAsync(
             HttpMethod.Post,
             $"loyaltyObject/{Uri.EscapeDataString(objectId)}/addMessage",
             payload,
             ct);
         if (response.StatusCode is HttpStatusCode.OK)
             return;
+
+        if (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)
+        {
+            var retry = response.Headers.RetryAfter;
+            var retryAfterUtc = retry?.Date?.UtcDateTime
+                ?? (retry?.Delta is { } delta ? DateTime.UtcNow.Add(delta) : null);
+            throw new GoogleWalletTransientException((int)response.StatusCode, retryAfterUtc);
+        }
 
         throw await CreateExceptionAsync("agregar mensaje a LoyaltyObject", response, ct);
     }
