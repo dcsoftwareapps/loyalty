@@ -53,28 +53,3 @@
 
     document.addEventListener("enhancedload", closeAllMenus);
 })();
-
-(() => {
-    let timer;
-    function close() {
-        clearTimeout(timer);
-        const toast = document.getElementById("admin-success-toast");
-        if (!toast) return;
-        toast.hidden = true;
-        toast.querySelector("[data-toast-message]").textContent = "";
-        document.getElementById("admin-toast-announcer").textContent = "";
-    }
-
-    window.loyaltyCloudToast = {
-        success(message) {
-            close();
-            const toast = document.getElementById("admin-success-toast");
-            if (!toast) return;
-            toast.hidden = false;
-            toast.querySelector("[data-toast-close]").onclick = close;
-            toast.querySelector("[data-toast-message]").textContent = message;
-            document.getElementById("admin-toast-announcer").textContent = message;
-            timer = setTimeout(close, 5000);
-        }
-    };
-})();

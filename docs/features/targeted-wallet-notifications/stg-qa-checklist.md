@@ -3,7 +3,7 @@
 ## Setup
 
 1. Back up the STG database. Apply `AddTargetedWalletNotifications` via the normal migration process, then deploy API, worker and Admin from this PR revision. Do not migrate production.
-2. On the **API/worker only**, set `ASPNETCORE_ENVIRONMENT=Staging` and `TargetedNotifications__AllowUnconsentedRecipientsInStaging=true`. Restart and verify Admin preview explicitly says "Modo QA de STG". The flag is absent/false by default; do not enable it in production.
+2. **STG-001:** Verify that the canonical `Get-StagingStatus.ps1` reports the promotional QA setting enabled. Bicep configures it on the API/worker only. Run a preview with an authorized synthetic Apple Wallet card and confirm it displays «Modo de QA en STG». Do not enable the setting in Production.
 3. Use only an authorized test tenant and test cards. Prepare two iPhones (A1, A2), two Android phones (G1, G2), and a dual-provider card if available. Prepare a second tenant for isolation. Never broadcast to real customers.
 
 ## Send and check
@@ -21,6 +21,19 @@
 Remove the STG flag and build a verified customer opt-in/withdrawal flow. Revalidate the production consent gate and Google frequency behavior before a production rollout.
 
 ## Admin QA follow-up
+
+- **UX-007 a UX-010:** Test one card with partial redemption disabled in the
+  tenant settings. Enable it for a second test. Verify the amount and button state before
+  submitting, try a rapid double click, then compare the confirmation, balance
+  and history. Check Spanish statuses in the list, detail and lookup.
+- **UX-008 / UX-011:** On desktop and mobile, scroll before saving Gift Card
+  settings and stamp rules. Verify the success notice, manual close and
+  automatic dismissal. Force a validation error and check that feedback stays
+  beside the form without a success notice.
+- **UX-012 a UX-014:** Add the final reward to a five-stamp program and check
+  that it starts at five. Type a customer ID without blurring. Confirm the
+  Lookup button changes immediately. Redeem a test reward and check button
+  separation and duplicate protection.
 
 - **BUG-001 / UX-004:** Preview an audience with zero eligible recipients and
   verify the explanation next to the send button. Send and schedule a message

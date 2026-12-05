@@ -33,7 +33,7 @@ public sealed class CashierModeRetentionTests
             services.AddScoped<ITenantProgramReadService, ProgramReader>();
             services.AddScoped<IJSRuntime, JavaScript>();
         }));
-        using var scope = factory.Services.CreateScope();
+        await using var scope = factory.Services.CreateAsyncScope();
         await using var renderer = new MountedRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         await renderer.Dispatcher.InvokeAsync(async () => {
             var page = await renderer.StartAsync<AdminApp::LoyaltyCloud.Admin.Pages.CashierLanding>();
@@ -44,6 +44,8 @@ public sealed class CashierModeRetentionTests
             Set(web, "flow", flow); Set(page, "giftCardCodeInput", "GC-AAAA-BBBB-CCCC"); Set(page, "giftCardAmountInput", "25");
             await renderer.RefreshAsync();
             await (Task)panel.GetType().GetMethod("EarnAsync", Flags)!.Invoke(panel, [flow.EarnIntentKey])!;
+            var js = (JavaScript)scope.ServiceProvider.GetRequiredService<IJSRuntime>();
+            Assert.Equal(uncertain ? Array.Empty<string>() : new[] { "Sello agregado" }, js.Notifications);
             await renderer.RefreshAsync();
             var pending = flow.Pending;
             var customer = flow.State; var feedback = flow.Message; var intent = flow.EarnIntentKey;
@@ -87,10 +89,19 @@ public sealed class CashierModeRetentionTests
     }
     private sealed class Navigation : NavigationManager { public Navigation() { Initialize("https://admin.test/","https://admin.test/cashier"); } protected override void NavigateToCore(string uri,bool forceLoad) {} }
     private sealed class ProgramReader : ITenantProgramReadService { public Task<LoyaltyProgramType> GetCurrentAsync(CancellationToken ct=default) => Task.FromResult(LoyaltyProgramType.Stamps); }
-    private sealed class JavaScript : IJSRuntime
+    private sealed class JavaScript : IJSRuntime, IJSObjectReference
     {
-        public ValueTask<T> InvokeAsync<T>(string identifier,object?[]? args) => ValueTask.FromResult(default(T)!);
+        public List<string> Notifications { get; } = [];
+        public ValueTask<T> InvokeAsync<T>(string identifier,object?[]? args)
+        {
+            if (identifier == "import" && args is ["./js/admin-toast.js"])
+                return ValueTask.FromResult((T)(object)this);
+            if (identifier == "success" && args is [string message])
+                Notifications.Add(message);
+            return ValueTask.FromResult(default(T)!);
+        }
         public ValueTask<T> InvokeAsync<T>(string identifier,CancellationToken ct,object?[]? args) => InvokeAsync<T>(identifier,args);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
     private sealed class Store : IStampPendingStore { public Task<string?> GetAsync(string key)=>Task.FromResult<string?>(null); public Task SetAsync(string key,string value)=>Task.CompletedTask; public Task RemoveAsync(string key)=>Task.CompletedTask; }
     private sealed class Api : IStampCashierApi

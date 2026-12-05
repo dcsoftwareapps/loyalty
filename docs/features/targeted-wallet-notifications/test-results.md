@@ -1,5 +1,31 @@
 # Local test record
 
+## Final Admin QA and STG setup
+
+- Release solution build passed with 0 errors and 33 warnings from package
+  advisories and existing test analyzers. The 223 focused tests passed.
+  The full suite passed all 1,254 tests, with zero failures and zero skips.
+- **UX-007 to UX-011:** An interactive Blazor session in LocalDB verified a
+  partial redemption and full-balance redemptions from the lookup, detail and
+  Cashier screens. It also verified issuance and settings-save notices. The
+  1280×720 viewport showed the success notice and manual dismissal. At
+  390×844 the notice remained visible after scrolling the settings form and
+  dismissed automatically. A rapid repeat in the full-balance flow produced
+  one full-balance ledger entry.
+- **UX-012 to UX-014:** In a five-stamp program, a newly added final reward
+  started at five. Saving displayed the notice. A customer enrolled without
+  a phone through the local API. Typing their serial enabled Lookup while
+  the field was focused. Adding a stamp unlocked the reward. The confirmation
+  actions were separated, and LocalDB recorded one earn and one redemption.
+- **STG-001:** Compiled canonical Bicep offline and parsed the PowerShell
+  scripts. Simulated first creation and rebuild against the compiled template.
+  Status and deploy simulations covered enabled, missing and disabled settings.
+  The configuration check also rejected a non-Staging environment. EF Core reported no pending model
+  changes. Real STG, provider delivery and the legacy provisioning path were
+  outside this local run.
+- **FUNC-001:** [Production consent proposal](production-consent-proposal.md)
+  awaits Product Owner approval.
+
 ## Admin QA follow-up
 
 The complete suite passed **1,251 of 1,251**, with zero failures and zero

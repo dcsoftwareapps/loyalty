@@ -109,7 +109,7 @@
                 <div class="kb-cashier-gift-stats">
                     <div>
                         <span>Estado</span>
-                        <strong>@GiftCardStatusLabel(giftCardDetail.Card.Status)</strong>
+                        <strong>@GiftCardPresentation.StatusLabel(giftCardDetail.Card.Status)</strong>
                     </div>
                     <div>
                         <span>Saldo disponible</span>
@@ -129,7 +129,14 @@
                        step="0.01"
                        value="@giftCardAmountInput"
                        @oninput="HandleGiftCardAmountInput"
+                       readonly="@(!giftCardAllowsPartial)"
+                       disabled="@busy"
                        placeholder="0.00" />
+
+                @if (!giftCardAllowsPartial && giftCardDetail.Card.Status == GiftCardStatus.Active)
+                {
+                    <p>@GiftCardPresentation.FullRedemptionMessage</p>
+                }
 
                 @if (IsGiftCardAmountPreviewValid)
                 {
@@ -400,6 +407,8 @@
     private string amountInput = string.Empty;
     private string giftCardCodeInput = string.Empty;
     private string giftCardAmountInput = string.Empty;
+    private bool giftCardAllowsPartial;
+    private (Guid CardId, decimal Amount, string Key)? giftCardRedemptionIntent;
     private string currentUsername = "Caja";
     private CustomerDetailDto? customer;
     private IReadOnlyList<RewardCatalogItemDto>? catalog;
@@ -491,6 +500,8 @@
                 return "Usa máximo dos decimales.";
             if (GiftCardAmount > giftCardDetail.Card.CurrentBalance)
                 return "El monto no puede ser mayor al saldo disponible.";
+            if (!giftCardAllowsPartial && GiftCardAmount != giftCardDetail.Card.CurrentBalance)
+                return GiftCardPresentation.FullRedemptionMessage;
 
             return null;
         }
@@ -864,27 +875,30 @@
         if (busy)
             return;
 
-        var code = await ResolveGiftCardCodeAsync(giftCardCodeInput);
-        if (code is null)
-        {
-            errorMessage = "Ingresa un código de Gift Card válido.";
-            return;
-        }
-
-        giftCardCodeInput = code;
         errorMessage = null;
         giftCardCompleted = false;
         busy = true;
 
         try
         {
-            giftCardDetail = await GiftCards.GetByCodeAsync(code);
-            if (giftCardDetail is null)
+            giftCardDetail = null;
+            var code = await ResolveGiftCardCodeAsync(giftCardCodeInput);
+            if (code is null)
+            {
+                errorMessage = "Ingresa un código de Gift Card válido.";
+                return;
+            }
+
+            giftCardCodeInput = code;
+            var found = await GiftCards.GetByCodeAsync(code);
+            if (found is null)
             {
                 errorMessage = "No encontramos una Gift Card con ese código.";
                 return;
             }
 
+            giftCardAllowsPartial = (await GiftCards.GetSettingsAsync()).AllowPartialRedemption;
+            giftCardDetail = found;
             giftCardAmountInput = giftCardDetail.Card.Status == GiftCardStatus.Active
                 ? giftCardDetail.Card.CurrentBalance.ToString("0.##", CultureInfo.InvariantCulture)
                 : string.Empty;
@@ -903,7 +917,7 @@
 
     private async Task RedeemGiftCardAsync()
     {
-        if (giftCardDetail is null || busy || GiftCardValidationError is not null)
+        if (giftCardDetail is null || busy || giftCardCompleted || GiftCardValidationError is not null)
             return;
 
         errorMessage = null;
@@ -911,10 +925,14 @@
 
         try
         {
+            var amount = GiftCardAmount;
+            if (giftCardRedemptionIntent is not { } prior || prior.CardId != giftCardDetail.Card.Id || prior.Amount != amount)
+                giftCardRedemptionIntent = (giftCardDetail.Card.Id, amount, Guid.NewGuid().ToString("N"));
+
             var result = await GiftCards.RedeemAsync(
                 giftCardDetail.Card.Code,
-                GiftCardAmount,
-                Guid.NewGuid().ToString("N"),
+                amount,
+                giftCardRedemptionIntent.Value.Key,
                 null,
                 null);
 
@@ -928,10 +946,10 @@
 
             giftCardDetail = result.Detail;
             giftCardCompleted = true;
-            await Toast.SuccessAsync(result.Detail is null
-                ? "Canje realizado."
-                : $"Canje realizado. Saldo restante: {FormatGiftCardMoney(result.Detail.Card.CurrentBalance, result.Detail.Card.Currency)}.");
+            giftCardRedemptionIntent = null;
             giftCardAmountInput = string.Empty;
+            if (result.Detail is not null)
+                await Toast.SuccessAsync(GiftCardPresentation.RedemptionConfirmation(result.RedeemedAmount ?? amount, result.Detail.Card));
         }
         catch (Exception ex)
         {
@@ -1098,15 +1116,6 @@
     private static string FormatMoney(decimal value) => $"${value:N2} MXN";
 
     private static string FormatGiftCardMoney(decimal value, string currency) => $"${value:N2} {currency}";
-
-    private static string GiftCardStatusLabel(GiftCardStatus status) => status switch
-    {
-        GiftCardStatus.Active => "Activa",
-        GiftCardStatus.FullyRedeemed => "Canjeada",
-        GiftCardStatus.Expired => "Expirada",
-        GiftCardStatus.Cancelled => "Cancelada",
-        _ => status.ToString()
-    };
 
     public async ValueTask DisposeAsync()
     {

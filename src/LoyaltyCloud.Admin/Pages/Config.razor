@@ -28,7 +28,12 @@
         <a class="@(IsPointsBenefitsTab ? "active" : null)" href="/config?section=points">Puntos y beneficios</a>
     }
 </nav>
-@if (IsGiftCardsTab) { <GiftCardSettingsPanel /> } else {
+@if (IsGiftCardsTab)
+{
+    if (configurationLoaded) { <GiftCardSettingsPanel /> }
+    else { <p>Cargando configuración…</p> }
+}
+else {
 
 @if (entries is null)
 {
@@ -316,7 +321,13 @@ else
     private bool IsImageMode => string.Equals(appleWalletPrimaryContentMode, PrimaryContentImage, StringComparison.OrdinalIgnoreCase);
     private WalletPreviewData WalletPreview => BuildWalletPreview();
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private bool configurationLoaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        configurationLoaded = true;
+    }
 
     private async Task LoadAsync()
     {

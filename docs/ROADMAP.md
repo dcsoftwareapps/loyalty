@@ -2,6 +2,18 @@
 
 ## Estado Actual
 
+### QA final de Admin y STG
+
+- **UX-007 a UX-011:** Canje de Gift Cards según la regla vigente del tenant,
+  controles de monto, confirmación con saldo y estados en español. Aviso
+  compartido de Admin preparado para navegación mejorada y ventanas móviles.
+- **UX-012 a UX-014:** Umbral de recompensa expresado en sellos, valor inicial
+  de recompensa final y mejoras en la búsqueda y confirmación de Sellos.
+- **STG-001:** Bicep configura el modo QA promocional de la API. Los scripts
+  canónicos comprueban el ajuste y el despliegue conserva la configuración.
+- **FUNC-001:** [Propuesta de consentimiento promocional](features/targeted-wallet-notifications/production-consent-proposal.md)
+  pendiente de aprobación del Product Owner.
+
 ### 2026-12-04 — Concurrencia de EF Core en Admin
 
 - **BUG-002:** La traza de STG identificó la lectura del programa en

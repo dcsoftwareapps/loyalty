@@ -36,6 +36,10 @@ try {
         $probe = Get-StgHttp $kind
         $http = if ($probe.Code -eq 0) { 'sin respuesta' } else { "HTTP $($probe.Code), esperado $($probe.Expected)" }
         Write-Host "$kind : $($site.state) / $http"
+        if ($kind -eq 'API') {
+            $consentMode = Get-StgMarketingConsentMode
+            Write-Host "  Ajuste del modo QA promocional: $consentMode."
+        }
         try {
             $references = @(Get-StgReferences $app)
             $unresolved = @($references | Where-Object { -not $_.Resolved })
