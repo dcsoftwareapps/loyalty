@@ -363,6 +363,22 @@ function Assert-StgIp([string]$RunnerIp) {
     }
 }
 
+function Get-StgMarketingConsentMode {
+    $key = 'TargetedNotifications__AllowUnconsentedRecipientsInStaging'
+    $settings = @{}
+    $filter = "[?name=='$key' || name=='ASPNETCORE_ENVIRONMENT' || name=='DOTNET_ENVIRONMENT'].{name:name,value:value}"
+    foreach ($item in @(Invoke-StgAz @('webapp','config','appsettings','list','-g',$script:RG,'-n',$script:Apps.API,
+        '--query',$filter) 'modo QA promocional STG')) {
+        $settings[$item.name] = $item.value
+    }
+    if (-not $settings.ContainsKey($key)) { return 'ausente' }
+    if ($settings[$key] -ine 'true') { return 'deshabilitado o inválido' }
+    if ($settings.ASPNETCORE_ENVIRONMENT -cne 'Staging' -or $settings.DOTNET_ENVIRONMENT -cne 'Staging') {
+        return 'entorno distinto de Staging'
+    }
+    return 'habilitado'
+}
+
 function Assert-StgAppSettings($Wallet) {
     $vaultUri = "https://$script:Vault.vault.azure.net/"
     $apiUri = "https://$($script:Apps.API).azurewebsites.net"
@@ -388,6 +404,7 @@ function Assert-StgAppSettings($Wallet) {
         }
         if ($kind -eq 'API') {
             $required.Cors__AllowedOrigins = $adminUri
+            $required.TargetedNotifications__AllowUnconsentedRecipientsInStaging = 'true'
             $refs.CashierAuth__SigningKey = $script:SecretNames.Signing
         } else {
             $required.Admin__ApiBaseUrl = $apiUri

@@ -830,7 +830,8 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         Assert.Contains("GiftCardCodeRegex", source);
         Assert.Contains("ResetGiftCardFlow()", source);
         Assert.Contains("ResetPointsFlow()", source);
-        Assert.Contains("await Toast.SuccessAsync(result.Detail is null", source);
+        Assert.Contains("GiftCards.GetSettingsAsync()).AllowPartialRedemption", source);
+        Assert.Contains("await Toast.SuccessAsync(GiftCardPresentation.RedemptionConfirmation", source);
         Assert.Contains("surface = CashierSurface.Points", source);
         Assert.DoesNotContain("IGiftCardClaimService GiftCardClaims", source);
         Assert.DoesNotContain("GiftCardClaims.GetAsync", source);

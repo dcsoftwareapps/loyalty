@@ -15,6 +15,29 @@ namespace LoyaltyCloud.Tests.Infrastructure;
 
 public sealed class GiftCardRetryTests
 {
+    [Fact]
+    public async Task Current_full_balance_rule_rejects_partial_and_replays_full_redemption_once()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        const string code = "GC-AAAA-BBBB-CCCC";
+        var config = await fixture.Db.GiftCardConfigurations.SingleAsync();
+        config.Update(true, true, false, true, GiftCardExpirationMode.Never, null,
+            "MXN", "Gift Card", "#312ee9", "#FFFFFF", null, null, null, null, DateTime.UtcNow);
+        await fixture.Db.SaveChangesAsync();
+
+        Assert.False((await fixture.Service.GetSettingsAsync()).AllowPartialRedemption);
+        Assert.False((await fixture.Service.RedeemAsync(code, 25m, "partial", null, null)).Success);
+
+        var redeemed = await fixture.Service.RedeemAsync(code, 100m, "full", null, null);
+        var replay = await fixture.Service.RedeemAsync(code, 100m, "full", null, null);
+        Assert.True(redeemed.Success);
+        Assert.True(replay.WasIdempotent);
+        Assert.Equal(100m, replay.RedeemedAmount);
+        Assert.Equal(0m, redeemed.Detail!.Card.CurrentBalance);
+        Assert.Single(redeemed.Detail.Transactions);
+        Assert.Single(await fixture.Db.GiftCardTransactions.ToListAsync());
+    }
+
     [Theory]
     [InlineData(false, 25, true)]
     [InlineData(false, 26, false)]

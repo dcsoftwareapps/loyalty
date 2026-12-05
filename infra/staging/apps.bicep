@@ -53,6 +53,7 @@ var apps = [
       CashierAuth__SigningKey: secretRef(vaultUri, 'loyaltycloud-cashier-auth-signing-key')
       LoyaltyMaintenance__RunOnStartup: 'false'
       LoyaltyNotifications__RunOnStartup: 'false'
+      TargetedNotifications__AllowUnconsentedRecipientsInStaging: 'true'
     })
   }
   {

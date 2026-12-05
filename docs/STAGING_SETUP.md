@@ -12,6 +12,20 @@
 
 ## Phase 3 — Bicep definition
 
+**STG-001 — Promotional notification QA.** The canonical app module
+`infra/staging/apps.bicep` sets `TargetedNotifications__AllowUnconsentedRecipientsInStaging=true`
+on the STG API, which also hosts the notification worker. Both environment
+variables remain `Staging`. Admin gets the effective mode from the API.
+Use synthetic customers and authorized test devices only.
+
+`Create-Staging.ps1` applies the Bicep settings and verifies them.
+`Get-StagingStatus.ps1` reports whether the flag is enabled, absent or disabled.
+`Deploy-Staging.ps1` checks the flag before publishing and preserves App Settings.
+If the setting is missing, reconcile the environment through the canonical
+Bicep procedure. The older `infra/create-stg.ps1`, `infra/stg.bicepparam` and
+`scripts/deploy-stg.ps1` are separate legacy paths that do not guarantee this
+setting. See the [QA checklist](features/targeted-wallet-notifications/stg-qa-checklist.md).
+
 [infra/staging/main.bicep](../infra/staging/main.bicep) is the subscription-scope
 entry point. It defines `rg-loyaltycloud-stg` in `westus3`, a shared Linux B1 plan
 (`asp-loyaltycloud-stg-01`), `loyaltycloud-api-stg-01` and

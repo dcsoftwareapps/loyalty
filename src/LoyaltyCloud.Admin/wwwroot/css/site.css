@@ -1820,14 +1820,16 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; accent-
 
 .kb-success-toast {
     position: fixed;
-    inset-block-start: max(1rem, env(safe-area-inset-top));
+    inset: auto;
+    inset-block-end: max(1rem, env(safe-area-inset-bottom));
     inset-inline-end: max(1rem, env(safe-area-inset-right));
-    z-index: 1000;
+    margin: 0;
+    z-index: 2100;
     display: grid;
     grid-template-columns: auto 1fr auto;
     align-items: center;
     gap: .75rem;
-    max-inline-size: min(27rem, calc(100vw - 2rem));
+    max-inline-size: min(27rem, calc(100% - 2rem));
     padding: .65rem .85rem;
     border: 1px solid #a1c6ad;
     border-radius: .65rem;

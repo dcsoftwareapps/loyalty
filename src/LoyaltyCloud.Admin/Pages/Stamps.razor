@@ -27,11 +27,11 @@ else
             <h2>Reglas del programa</h2>
             <div class="kb-form-row">
                 <label for="stamp-max">Sellos para completar tarjeta</label>
-                <input id="stamp-max" type="number" min="2" max="12" step="1" @bind="maxStamps" />
+                <input id="stamp-max" type="number" min="2" max="12" step="1" @bind="maxStamps" @bind:event="oninput" />
             </div>
             <div class="kb-form-row">
                 <label for="stamp-welcome">Sellos de bienvenida</label>
-                <input id="stamp-welcome" type="number" min="0" max="@(maxStamps - 1)" step="1" @bind="welcomeStamps" />
+                <input id="stamp-welcome" type="number" min="0" max="@(maxStamps - 1)" step="1" @bind="welcomeStamps" @bind:event="oninput" />
                 <small class="kb-muted">Se otorgan una sola vez al registrar al cliente.</small>
             </div>
             <div class="kb-form-row">
@@ -52,16 +52,21 @@ else
                 var reward = rewards[i];
                 var index = i;
                 <div class="kb-stamp-reward" @key="reward">
-                    <div class="kb-field"><label for="@($"stamp-threshold-{index}")">Sello</label><input id="@($"stamp-threshold-{index}")" type="number" min="1" max="@maxStamps" @bind="reward.RequiredStamps" /></div>
-                    <div class="kb-field"><label for="@($"stamp-name-{index}")">Nombre</label><input id="@($"stamp-name-{index}")" maxlength="150" @bind="reward.Name" required /></div>
-                    <div class="kb-field"><label for="@($"stamp-short-name-{index}")">Nombre corto</label><input id="@($"stamp-short-name-{index}")" maxlength="40" @bind="reward.ShortName" required aria-describedby="stamp-short-help" /></div>
-                    <div class="kb-field"><label for="@($"stamp-description-{index}")">Descripción (opcional)</label><textarea id="@($"stamp-description-{index}")" maxlength="1000" rows="2" @bind="reward.Description"></textarea></div>
+                    <div class="kb-field">
+                        <label for="@($"stamp-threshold-{index}")">Sellos necesarios</label>
+                        <input id="@($"stamp-threshold-{index}")" type="number" min="1" max="@maxStamps"
+                               @bind="reward.RequiredStamps" @bind:event="oninput" aria-describedby="@($"stamp-threshold-help-{index}")" />
+                        <small id="@($"stamp-threshold-help-{index}")">El cliente desbloquea esta recompensa al llegar a @reward.RequiredStamps sellos.</small>
+                    </div>
+                    <div class="kb-field"><label for="@($"stamp-name-{index}")">Nombre</label><input id="@($"stamp-name-{index}")" maxlength="150" @bind="reward.Name" @bind:event="oninput" required /></div>
+                    <div class="kb-field"><label for="@($"stamp-short-name-{index}")">Nombre corto</label><input id="@($"stamp-short-name-{index}")" maxlength="40" @bind="reward.ShortName" @bind:event="oninput" required aria-describedby="stamp-short-help" /></div>
+                    <div class="kb-field"><label for="@($"stamp-description-{index}")">Descripción (opcional)</label><textarea id="@($"stamp-description-{index}")" maxlength="1000" rows="2" @bind="reward.Description" @bind:event="oninput"></textarea></div>
                     <button type="button" class="kb-icon-button" title="Eliminar recompensa" aria-label="Eliminar recompensa" @onclick="() => rewards.Remove(reward)"><NavIcon Name="close" /></button>
                 </div>
             }
             </section>
             <div class="kb-actions-inline">
-                <button type="button" class="kb-btn kb-btn--ghost" @onclick="() => rewards.Add(new RewardForm())">Agregar recompensa</button>
+                <button type="button" class="kb-btn kb-btn--ghost" disabled="@(maxStamps is < 2 or > 12)" @onclick="AddReward">Agregar recompensa</button>
                 <button type="submit" class="kb-btn kb-btn--primary">@(busy ? "Guardando..." : "Guardar reglas y recompensas")</button>
             </div>
         </fieldset>
@@ -96,6 +101,13 @@ else
 @code {
     private bool loading = true, busy, visualBusy, isStamps;
     private int maxStamps = 10, welcomeStamps;
+    private void AddReward()
+    {
+        if (maxStamps is < 2 or > 12) return;
+        var threshold = Enumerable.Range(1, maxStamps).Reverse()
+            .FirstOrDefault(value => rewards.All(reward => reward.RequiredStamps != value));
+        if (threshold != 0) rewards.Add(new RewardForm { RequiredStamps = threshold });
+    }
     private StampReversalPolicy policy = StampReversalPolicy.None;
     private StampProgramDto? current;
     private StampVisualDto? visuals;
@@ -152,7 +164,7 @@ else
     private sealed class RewardForm
     {
         public Guid? RewardIdentityId { get; set; }
-        public int RequiredStamps { get; set; } = 1;
+        public int RequiredStamps { get; set; }
         public string Name { get; set; } = string.Empty;
         public string ShortName { get; set; } = string.Empty;
         public string? Description { get; set; }

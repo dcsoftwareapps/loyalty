@@ -20,8 +20,8 @@
             </div>
             <section class="stamp-manual-entry">
                 <h3>Buscar cliente manualmente</h3>
-                <label>ID del cliente <input class="@InputClass" @bind="serial" disabled="@(Flow.Busy || scanning)" /></label>
-                <button class="@SecondaryClass" disabled="@(Flow.Busy || scanning || string.IsNullOrWhiteSpace(serial))" @onclick="LookupAsync">Buscar</button>
+                <label>ID del cliente <input class="@InputClass" @bind="serial" @bind:event="oninput" disabled="@(Flow.Busy || scanning)" /></label>
+                <button class="@PrimaryClass" disabled="@(!CanLookup)" @onclick="LookupAsync">@(running || Flow.Busy ? "Buscando…" : "Buscar")</button>
             </section>
         }
         else
@@ -90,11 +90,13 @@
         }
         @if (confirmation is not null)
         {
-            <div role="group" aria-label="Confirmación">
+            <div class="stamp-confirmation" role="group" aria-label="Confirmación">
                 <p>@(confirmation == "Redeem" ? "¿Canjear esta recompensa?" : "¿Cancelar el último sello?")</p>
                 @if (confirmation == "Reversal") { <p>El progreso disminuirá en un sello y las recompensas obtenidas con ese sello dejarán de estar disponibles.</p> }
-                <button class="@SecondaryClass" disabled="@Flow.Busy" @onclick="Cancel">Cancelar</button>
-                <button class="@PrimaryClass" disabled="@Flow.Busy" @onclick="ConfirmAsync">@(confirmation == "Redeem" ? "Canjear" : "Cancelar sello")</button>
+                <div class="stamp-confirmation-actions">
+                    <button class="@SecondaryClass" disabled="@(running || Flow.Busy)" @onclick="Cancel">Volver</button>
+                    <button class="@PrimaryClass" disabled="@(running || Flow.Busy)" @onclick="ConfirmAsync">@(confirmation == "Redeem" ? "Canjear recompensa" : "Cancelar sello")</button>
+                </div>
             </div>
         }
     }
@@ -116,6 +118,9 @@
 .stamp-manual-entry { margin-top:20px; padding-top:20px; border-top:1px solid #cbd5e1; display:grid; gap:14px; }
 .stamp-manual-entry h3 { margin:0; font:inherit; font-weight:700; }
 .stamp-manual-entry label { display:grid; gap:8px; }
+.stamp-confirmation { margin-block-start: 16px; padding: 16px; border: 1px solid #cbd5e1; border-radius: 12px; }
+.stamp-confirmation-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.stamp-confirmation-actions > button { width: auto; }
 .stamp-customer-label, .stamp-reward-label { display:block; font-size:.75rem; font-weight:700; letter-spacing:.06em; margin-bottom:6px; }
 .stamp-customer h3 { margin:0; font:inherit; font-size:1.4rem; font-weight:800; }
 .stamp-reward { flex-wrap:wrap; }
@@ -149,6 +154,8 @@ button.stamp-extra-earn { display:inline-flex; align-items:center; justify-conte
     private string? confirmation;
     private Guid? rewardId;
     private bool scanning;
+    private bool running;
+    private bool CanLookup => !running && !Flow.Busy && !scanning && ParseSerial(serial) is not null;
     private string? scanError;
 
     private async Task ScanAsync()
@@ -168,7 +175,9 @@ button.stamp-extra-earn { display:inline-flex; align-items:center; justify-conte
         }
         finally { scanning = false; await LockedChanged.InvokeAsync(Flow.Pending is not null); }
     }
-    private Task LookupAsync() => RunAsync(() => Flow.LookupAsync(ParseSerial(serial) ?? ""));
+    private Task LookupAsync() => CanLookup && ParseSerial(serial) is { } parsed
+        ? RunAsync(() => Flow.LookupAsync(parsed))
+        : Task.CompletedTask;
     private Task EarnAsync(string intentKey) => RunAsync(() => Flow.BeginEarnAsync(intentKey), notify: true);
     private Task SearchAnotherAsync()
     {
@@ -182,16 +191,22 @@ button.stamp-extra-earn { display:inline-flex; align-items:center; justify-conte
     private Task RetryAsync() => RunAsync(Flow.RetryAsync, notify: true);
     private async Task RunAsync(Func<Task> action, bool notify = false)
     {
-        await LockedChanged.InvokeAsync(true);
+        if (running) return;
+        running = true;
         var previousState = Flow.State;
         try
         {
+            await LockedChanged.InvokeAsync(true);
             await action();
             if (notify && !ReferenceEquals(previousState, Flow.State)
                 && Flow.Pending is null && Flow.Error is null && Flow.Message is { } message)
                 await Succeeded.InvokeAsync(message);
         }
-        finally { await LockedChanged.InvokeAsync(Flow.Pending is not null); }
+        finally
+        {
+            running = false;
+            await LockedChanged.InvokeAsync(Flow.Pending is not null);
+        }
     }
     private void ConfirmReward(Guid id) { confirmation = "Redeem"; rewardId = id; }
     private void ConfirmReverse() { confirmation = "Reversal"; rewardId = null; }
@@ -199,7 +214,7 @@ button.stamp-extra-earn { display:inline-flex; align-items:center; justify-conte
     private async Task ConfirmAsync()
     {
         var operation = confirmation;
-        if (operation is null) return;
+        if (operation is null || running || Flow.Busy) return;
         await RunAsync(() => Flow.BeginAsync(operation, rewardId), notify: true);
         Cancel();
     }

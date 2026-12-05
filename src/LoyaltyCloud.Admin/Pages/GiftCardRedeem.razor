@@ -17,13 +17,14 @@
  @if(error is not null){<div class="kb-form-error" role="alert">@error</div>}
  @if(detail is not null){
   <div class="kb-gift-flow__step"><span>2</span><div><h2>Verifica y confirma</h2><p>Comprueba destinatario, estado y saldo disponible.</p></div></div>
-  <div class="kb-gift-summary-grid"><div><span>Destinatario</span><strong>@detail.Card.RecipientName</strong></div><div><span>Estado</span><strong>@detail.Card.Status</strong></div><div><span>Saldo disponible</span><strong>@detail.Card.CurrentBalance.ToString("N2") @detail.Card.Currency</strong></div><div><span>Expira</span><strong>@Dates.DateNumeric(detail.Card.ExpiresAtUtc, "Sin expiración")</strong></div></div>
-  @if (detail.Card.Status == GiftCardStatus.Active)
+  <div class="kb-gift-summary-grid"><div><span>Destinatario</span><strong>@detail.Card.RecipientName</strong></div><div><span>Estado</span><strong>@GiftCardPresentation.StatusLabel(detail.Card.Status)</strong></div><div><span>Saldo disponible</span><strong>@detail.Card.CurrentBalance.ToString("N2") @detail.Card.Currency</strong></div><div><span>Expira</span><strong>@Dates.DateNumeric(detail.Card.ExpiresAtUtc, "Sin expiración")</strong></div></div>
+  @if (detail.Card.Status == GiftCardStatus.Active && detail.Card.CurrentBalance > 0)
   {
   <EditForm Model="model" OnValidSubmit="Redeem"><DataAnnotationsValidator /><ValidationSummary class="kb-form-error" />
-   <div class="kb-form-grid"><label class="kb-field"><span>Monto a canjear</span><InputNumber @bind-Value="model.Amount" min="0.01" step="0.01" /><ValidationMessage For="@(()=>model.Amount)" /></label><label class="kb-field"><span>Referencia <small>(opcional)</small></span><InputText @bind-Value="model.Reference" maxlength="150" /></label></div>
+   <div class="kb-form-grid"><label class="kb-field"><span>Monto a canjear</span><input type="number" @bind="model.Amount" @bind:event="oninput" min="0.01" max="@detail.Card.CurrentBalance" step="0.01" readonly="@(!allowsPartial)" disabled="@busy" /><ValidationMessage For="@(()=>model.Amount)" /></label><label class="kb-field"><span>Referencia <small>(opcional)</small></span><InputText @bind-Value="model.Reference" maxlength="150" disabled="@busy" /></label></div>
+   @if (!allowsPartial) { <p>@GiftCardPresentation.FullRedemptionMessage</p> }
    <div class="kb-gift-balance-preview"><span>Saldo actual<strong>@detail.Card.CurrentBalance.ToString("N2")</strong></span><span>Canje<strong>@model.Amount.ToString("N2")</strong></span><span>Saldo restante<strong>@RemainingBalance.ToString("N2")</strong></span></div>
-   <button class="kb-btn kb-btn--primary" disabled="@busy" type="submit">@(busy ? "Procesando…" : "Confirmar canje")</button>
+   <button class="kb-btn kb-btn--primary" disabled="@(busy || !CanRedeem)" type="submit">@(busy ? "Procesando…" : "Confirmar canje")</button>
   </EditForm>
   }
   @if (detail.Transactions.Count > 0)
@@ -40,6 +41,9 @@
 </section>
 @code {
  string code=""; string? error; bool busy; RedeemModel model=new(); LoyaltyCloud.Application.GiftCards.GiftCardDetailDto? detail;
+ bool allowsPartial;
+ bool CanRedeem => GiftCardPresentation.CanRedeem(detail, model.Amount, allowsPartial);
+ (Guid CardId, decimal Amount, string? Reference, string Key)? redemptionIntent;
  decimal RemainingBalance=>detail is null?0:Math.Max(0,detail.Card.CurrentBalance-model.Amount);
  void ClearLookup() { detail = null; error = null; model = new(); }
 
@@ -70,8 +74,10 @@
      busy = true;
      try
      {
-         detail = claimToken is null ? await Service.GetByCodeAsync(code.Trim()) : await Service.GetByClaimTokenAsync(claimToken);
-         if (detail is null) { error = "No encontramos una tarjeta de regalo con ese código."; return; }
+         var found = claimToken is null ? await Service.GetByCodeAsync(code.Trim()) : await Service.GetByClaimTokenAsync(claimToken);
+         if (found is null) { error = "No encontramos una tarjeta de regalo con ese código."; return; }
+         allowsPartial = (await Service.GetSettingsAsync()).AllowPartialRedemption;
+         detail = found;
          code = detail.Card.Code;
          model.Amount = detail.Card.CurrentBalance;
      }
@@ -85,16 +91,22 @@
 
  async Task Redeem()
  {
-     if (busy || detail is null || detail.Card.Status != GiftCardStatus.Active) return;
+     if (busy || detail is null || !CanRedeem) return;
      busy = true;
      error = null;
      try
      {
-         var result = await Service.RedeemAsync(detail.Card.Code, model.Amount, Guid.NewGuid().ToString("N"), model.Reference, null);
+         if (redemptionIntent is not { } prior || prior.CardId != detail.Card.Id ||
+             prior.Amount != model.Amount || prior.Reference != model.Reference)
+             redemptionIntent = (detail.Card.Id, model.Amount, model.Reference, Guid.NewGuid().ToString("N"));
+         var intent = redemptionIntent.Value;
+         var result = await Service.RedeemAsync(detail.Card.Code, intent.Amount, intent.Key, intent.Reference, null);
          if (!result.Success) { error = result.Error ?? "No fue posible completar el canje."; return; }
          detail = result.Detail;
+         redemptionIntent = null;
          model = new();
-         await Toast.SuccessAsync("Canje completado correctamente.");
+         if (detail is not null)
+             await Toast.SuccessAsync(GiftCardPresentation.RedemptionConfirmation(result.RedeemedAmount ?? intent.Amount, detail.Card));
      }
      catch (Exception ex)
      {

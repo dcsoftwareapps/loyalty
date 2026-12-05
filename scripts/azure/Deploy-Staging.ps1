@@ -28,6 +28,10 @@ try {
         throw 'STG: Deploy exige infraestructura completa y un checkpoint DPAPI confirmado.'
     }
     Assert-StgVault
+    $consentMode = Get-StgMarketingConsentMode
+    if ($consentMode -ne 'habilitado') {
+        throw "STG: ajuste del modo QA promocional $consentMode. Reconcilia la infraestructura Bicep antes de desplegar."
+    }
     if ($state.PendingQa) { throw 'STG: Completa primero la actualización pendiente de credenciales QA.' }
     $stage = 'referencias y secretos existentes'
     $expected = Get-StgExpectedSecrets $state $null
