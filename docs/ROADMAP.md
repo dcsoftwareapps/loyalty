@@ -2,6 +2,22 @@
 
 ## Estado Actual
 
+### QA móvil de Cashier y Mensajes
+
+- **UX-019:** Puntos, Sellos y Gift Cards muestran una confirmación flotante
+  inferior en Cashier MAUI. Los errores y las instrucciones de canjes
+  pendientes siguen visibles en su contexto.
+- **UX-020:** El historial y la selección de destinatarios de Mensajes
+  personalizados de Admin se apilan con etiquetas en pantallas estrechas.
+  La maqueta local con el CSS real se verificó a 320, 360, 390, 430 y 1280 px.
+  Pendiente probar la página compilada en Safari móvil.
+- **UX-021:** La página MAUI de Android respeta los insets del contenedor
+  mediante `new SafeAreaEdges(SafeAreaRegions.Container)`. Pendiente comprobar ambas barras en
+  Pixel 7 API 35 y revisar iOS como control.
+- **UX-022:** Cashier muestra «Sumar puntos» y «Canjear recompensa» en un
+  selector segmentado horizontal que comparte el estilo de «Puntos / Tarjeta
+  de regalo». Pendiente la comprobación visual en pantallas estrechas.
+
 ### QA final de Admin y STG
 
 - **UX-007 a UX-011:** Canje de Gift Cards según la regla vigente del tenant,

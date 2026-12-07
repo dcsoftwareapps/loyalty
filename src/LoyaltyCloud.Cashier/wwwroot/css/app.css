@@ -30,11 +30,44 @@ input {
 }
 
 .cashier-shell {
+    --cashier-safe-top: env(safe-area-inset-top, 0px);
+    --cashier-safe-bottom: env(safe-area-inset-bottom, 0px);
     min-height: 100vh;
     min-height: 100dvh;
     display: grid;
     place-items: center;
-    padding: max(20px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+    padding: max(20px, var(--cashier-safe-top)) 18px max(24px, var(--cashier-safe-bottom));
+}
+
+.cashier-shell--native-insets {
+    --cashier-safe-top: 0px;
+    --cashier-safe-bottom: 0px;
+}
+
+.operation-toast-region {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: calc(12px + var(--cashier-safe-bottom));
+    z-index: 1100;
+    display: grid;
+    justify-items: center;
+    pointer-events: none;
+}
+
+.operation-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: fit-content;
+    max-width: min(100%, 430px);
+    padding: 12px 14px;
+    border: 1px solid #a1c6ad;
+    border-radius: 12px;
+    background: #f0faf2;
+    color: #183c29;
+    box-shadow: 0 4px 16px #11281c26;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .cashier-shell--authenticated {
@@ -222,7 +255,7 @@ h1 {
 
 .segmented {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
     padding: 4px;
     border: 1px solid var(--cashier-border);
@@ -231,8 +264,13 @@ h1 {
 }
 
 .segment {
+    min-width: 0;
+    padding: 6px 8px;
     background: transparent;
     color: var(--cashier-muted);
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .segment.active {

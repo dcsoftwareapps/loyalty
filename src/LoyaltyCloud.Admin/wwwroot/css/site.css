@@ -1867,3 +1867,95 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; accent-
 .kb-customer-messages li { border-block-end: 1px solid var(--kb-border, #ded9d0); padding-block: .65rem; overflow-wrap: anywhere; }
 .kb-customer-messages li p { margin-block: .35rem; }
 .kb-table-scroll { overflow-x: auto; }
+
+.kb-marketing-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.kb-marketing-audience-field { flex: 1; }
+.kb-marketing-audience-field--220 { min-width: 220px; }
+.kb-marketing-audience-field--180 { min-width: 180px; }
+.kb-marketing-recipients,
+.kb-marketing-history { overflow-x: auto; }
+.kb-marketing-cell-label { display: none; }
+.kb-marketing-table td { overflow-wrap: anywhere; }
+.kb-marketing-table .kb-text-truncate { max-width: 24rem; }
+
+@media (max-width: 768px) {
+    .kb-marketing-header { flex-direction: column; }
+    .kb-marketing-page .kb-actions-inline,
+    .kb-marketing-page .kb-form-row {
+        flex-wrap: wrap;
+        white-space: normal;
+    }
+
+    .kb-marketing-page .kb-btn {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .kb-marketing-page .kb-card,
+    .kb-marketing-page .kb-marketing-audience-field,
+    .kb-marketing-page input,
+    .kb-marketing-page select,
+    .kb-marketing-page textarea {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .kb-marketing-page .kb-marketing-audience-field { flex-basis: 100%; }
+
+    .kb-marketing-recipients,
+    .kb-marketing-history,
+    .kb-marketing-table {
+        overflow: visible;
+    }
+
+    .kb-marketing-table,
+    .kb-marketing-table tbody,
+    .kb-marketing-table tr,
+    .kb-marketing-table td {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .kb-marketing-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .kb-marketing-table tbody tr {
+        margin-bottom: 12px;
+        border: 1px solid var(--lc-border-subtle);
+        border-radius: var(--lc-radius-md);
+        background: var(--lc-surface);
+    }
+
+    .kb-marketing-table tbody td {
+        padding: 8px 12px;
+        border: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .kb-marketing-table .kb-marketing-cell-label {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--lc-text-muted);
+        font-size: var(--lc-font-xs);
+        font-weight: 750;
+    }
+
+    .kb-marketing-table .kb-text-truncate {
+        max-width: none;
+        white-space: normal;
+    }
+}

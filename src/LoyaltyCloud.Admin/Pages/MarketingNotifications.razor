@@ -25,7 +25,8 @@
 
 <PageTitle>Mensajes - LoyaltyCloud</PageTitle>
 
-<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px;">
+<div class="kb-marketing-page">
+<div class="kb-marketing-header">
     <div>
         <h1>Mensajes personalizados</h1>
         <p class="kb-muted" style="margin-top:-8px;">
@@ -70,7 +71,7 @@
         </div>
 
         <div class="kb-form-row kb-form-row--horizontal">
-            <div style="flex:1;min-width:220px;">
+            <div class="kb-marketing-audience-field kb-marketing-audience-field--220">
                 <label for="audience-type">Audiencia</label>
                 <select id="audience-type" @bind="form.AudienceType" @bind:after="OnAudienceChanged">
                     <option value="@CustomNotificationCampaign.AudienceAllWalletUsers">Todos los clientes</option>
@@ -86,14 +87,14 @@
             </div>
             @if (CustomNotificationCampaign.IsMinimumPointsAudience(form.AudienceType))
             {
-                <div style="flex:1;min-width:180px;">
+                <div class="kb-marketing-audience-field kb-marketing-audience-field--180">
                     <label for="minimum-points">Puntos mínimos</label>
                     <input id="minimum-points" type="number" min="0" @bind="form.MinimumPoints" />
                 </div>
             }
             @if (CustomNotificationCampaign.IsPointsExpiringAudience(form.AudienceType))
             {
-                <div style="flex:1;min-width:180px;">
+                <div class="kb-marketing-audience-field kb-marketing-audience-field--180">
                     <label for="days-ahead">Días adelante</label>
                     <input id="days-ahead" type="number" min="1" @bind="form.PointsExpiringDaysAhead" />
                 </div>
@@ -174,15 +175,15 @@
                         }
                         <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="UseAllFiltered">Enviar a todos los resultados del filtro</button>
                     </div>
-                    <div style="overflow-x:auto;">
-                        <table class="kb-table kb-table--compact"><thead><tr><th>Elegir</th><th>Cliente</th><th>Tarjeta</th><th>Programa</th><th>Progreso</th><th>Wallet</th><th>Estado</th></tr></thead><tbody>
+                    <div class="kb-marketing-recipients">
+                        <table class="kb-table kb-table--compact kb-marketing-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Elegir</th><th scope="col" role="columnheader">Cliente</th><th scope="col" role="columnheader">Tarjeta</th><th scope="col" role="columnheader">Programa</th><th scope="col" role="columnheader">Progreso</th><th scope="col" role="columnheader">Wallet</th><th scope="col" role="columnheader">Estado</th></tr></thead><tbody role="rowgroup">
                         @foreach (var recipient in recipientPage.Customers)
                         {
-                            <tr><td><input type="checkbox" checked="@selectedIds.Contains(recipient.CustomerId)" disabled="@(!CanSelect(recipient))" @onchange="@(e => ToggleRecipient(recipient.CustomerId, e.Value is true))" /></td>
-                                <td>@recipient.CustomerName</td><td>@recipient.SerialNumber</td><td>@recipient.ProgramType</td>
-                                <td>@(programType == LoyaltyProgramType.Stamps ? $"{recipient.CurrentStamps} sellos · faltan {recipient.StampsRemaining}" : $"{recipient.CurrentPoints} puntos · {recipient.Level}")</td>
-                                <td>@(recipient.AppleReachable ? "Apple registrado " : "")@(recipient.GoogleObjectActive ? "Google objeto activo" : "")</td>
-                                <td>@(recipient.IsActive ? recipientPage.ConsentBypassedForStaging ? "Elegible para QA (STG)" : recipient.MarketingOptedIn ? "Elegible" : "Sin consentimiento" : "Inactivo")</td></tr>
+                            <tr role="row"><td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Elegir</span><input type="checkbox" aria-label="@($"Seleccionar a {recipient.CustomerName}")" checked="@selectedIds.Contains(recipient.CustomerId)" disabled="@(!CanSelect(recipient))" @onchange="@(e => ToggleRecipient(recipient.CustomerId, e.Value is true))" /></td>
+                                <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Cliente</span>@recipient.CustomerName</td><td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Tarjeta</span>@recipient.SerialNumber</td><td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Programa</span>@recipient.ProgramType</td>
+                                <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Progreso</span>@(programType == LoyaltyProgramType.Stamps ? $"{recipient.CurrentStamps} sellos · faltan {recipient.StampsRemaining}" : $"{recipient.CurrentPoints} puntos · {recipient.Level}")</td>
+                                <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Wallet</span>@(recipient.AppleReachable ? "Apple registrado " : "")@(recipient.GoogleObjectActive ? "Google objeto activo" : "")</td>
+                                <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Estado</span>@(recipient.IsActive ? recipientPage.ConsentBypassedForStaging ? "Elegible para QA (STG)" : recipient.MarketingOptedIn ? "Elegible" : "Sin consentimiento" : "Inactivo")</td></tr>
                         }
                         </tbody></table>
                     </div>
@@ -256,7 +257,7 @@
     </section>
 }
 
-<section>
+<section class="kb-marketing-history">
     <h2>Historial</h2>
     @if (campaigns is null)
     {
@@ -268,38 +269,38 @@
     }
     else
     {
-        <table class="kb-table kb-table--compact">
-            <thead>
-                <tr>
-                    <th>Creada</th>
-                    <th>Nombre</th>
-                    <th>Audiencia</th>
-                    <th>Creada por / filtros</th>
-                    <th>Notificación / detalle</th>
-                    <th>Estado</th>
-                    <th>Métricas</th>
-                    <th>Acciones</th>
+        <table class="kb-table kb-table--compact kb-marketing-table" role="table">
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th scope="col" role="columnheader">Creada</th>
+                    <th scope="col" role="columnheader">Nombre</th>
+                    <th scope="col" role="columnheader">Audiencia</th>
+                    <th scope="col" role="columnheader">Creada por / filtros</th>
+                    <th scope="col" role="columnheader">Notificación / detalle</th>
+                    <th scope="col" role="columnheader">Estado</th>
+                    <th scope="col" role="columnheader">Métricas</th>
+                    <th scope="col" role="columnheader">Acciones</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
             @foreach (var campaign in campaigns)
             {
-                <tr>
-                    <td class="kb-muted">@FormatDateTime(campaign.CreatedAt)</td>
-                    <td>
+                <tr role="row">
+                    <td class="kb-muted" role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Creada</span>@FormatDateTime(campaign.CreatedAt)</td>
+                    <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Nombre</span>
                         <strong>@campaign.Name</strong>
                     </td>
-                    <td>@AudienceText(campaign.AudienceType)</td>
-                    <td class="kb-muted">
+                    <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Audiencia</span>@AudienceText(campaign.AudienceType)</td>
+                    <td class="kb-muted" role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Creada por / filtros</span>
                         <div>@DisplayText(campaign.CreatedByOperatorId)</div>
                         <div>@DescribeTargeting(campaign.Targeting)</div>
                     </td>
-                    <td>
+                    <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Notificación / detalle</span>
                         <strong>@campaign.ShortMessage</strong>
                         <div class="kb-muted kb-text-truncate" title="@campaign.LongMessage">@campaign.LongMessage</div>
                     </td>
-                    <td><span class="@CampaignStatusClass(campaign.Status)">@CampaignStatusText(campaign.Status)</span></td>
-                    <td class="kb-muted">
+                    <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Estado</span><span class="@CampaignStatusClass(campaign.Status)">@CampaignStatusText(campaign.Status)</span></td>
+                    <td class="kb-muted" role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Métricas</span>
                         <div>@($"{campaign.NotificationsSucceeded}/{campaign.IntendedRecipients} tarjetas con canal aceptado")</div>
                         <div>@($"{campaign.NotificationsFailed} fallidas · {Math.Max(0, campaign.IntendedRecipients - campaign.NotificationsSucceeded - campaign.NotificationsFailed)} pendientes o en proceso")</div>
                         @if (campaign.AudienceSummary is not null || campaign.DeliverySummary is not null)
@@ -331,7 +332,7 @@
                             </details>
                         }
                     </td>
-                    <td>
+                    <td role="cell"><span class="kb-marketing-cell-label" aria-hidden="true">Acciones</span>
                         <div class="kb-actions-inline">
                             @if (campaign.Status == CustomNotificationCampaignStatus.Scheduled)
                             {
@@ -350,6 +351,8 @@
         </table>
     }
 </section>
+
+</div>
 
 @code {
     private const string GeneratedTitle = "NOVEDAD";
