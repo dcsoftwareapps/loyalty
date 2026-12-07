@@ -22,6 +22,25 @@ Remove the STG flag and build a verified customer opt-in/withdrawal flow. Revali
 
 ## Admin QA follow-up
 
+- **UX-022:** En Cashier Android, carga un cliente de Puntos y alterna entre
+  «Sumar puntos» y «Canjear recompensa». En una pantalla estrecha y con texto
+  ampliado, verifica que ambas etiquetas sigan legibles, que solo una se
+  muestre seleccionada y que el acento principal distinga «Agregar puntos»
+  y «Elegir». Comprueba que un canje pendiente mantiene sus bloqueos.
+
+- **UX-019:** En Cashier Android, desplázate hasta la acción y completa un
+  caso de Puntos, Sellos y Gift Cards. Comprueba que el aviso queda visible
+  abajo sin mover el contenido, desaparece y no se acumula con otro. Fuerza
+  una validación y un error para comprobar que siguen junto a su flujo.
+- **UX-020:** En Mensajes personalizados, revisa a 320, 360, 390 y 430 px
+  el encabezado, filtros, selección de clientes, historial, métricas y
+  acciones. Abre el detalle de proveedores. Comprueba que la página no se
+  desplaza horizontalmente y que la tabla sigue en columnas en escritorio.
+- **UX-021:** En Pixel 7 API 35, revisa «Puntos» y «Salir» bajo la barra de
+  estado. Repite con gestos y con tres botones, en vertical y horizontal, y
+  con teclado visible. Comprueba el contraste de ambas barras y la
+  separación inferior del aviso. Compara el layout en iOS.
+
 - **UX-007 a UX-010:** Test one card with partial redemption disabled in the
   tenant settings. Enable it for a second test. Verify the amount and button state before
   submitting, try a rapid double click, then compare the confirmation, balance
