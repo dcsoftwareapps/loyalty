@@ -16,7 +16,7 @@
 9. Open history and inspect eligible cards, accepted provider requests and pending or failed deliveries. Compare exclusions in server diagnostics when needed. Confirm display separately on the device.
 10. Check normal Points, Stamps, Gift Cards and operational Wallet updates. Record redacted card IDs, screenshots and timestamps of selected and negative-control cards. Stop QA on any cross-tenant or unselected delivery.
 
-## Before production
+## Before enabling targeted campaigns in production
 
 Remove the STG flag and build a verified customer opt-in/withdrawal flow. Revalidate the production consent gate and Google frequency behavior before a production rollout.
 

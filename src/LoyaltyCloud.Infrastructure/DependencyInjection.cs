@@ -67,6 +67,7 @@ public static class DependencyInjection
 
     private static void AddOptions(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddSingleton<IPromotionalNotificationPolicy, PromotionalNotificationPolicy>();
         services.Configure<ApplePassOptions>(configuration.GetSection(ApplePassOptions.SectionName));
         services.Configure<AzureStorageOptions>(configuration.GetSection(AzureStorageOptions.SectionName));
         services.Configure<WalletOptions>(configuration.GetSection(WalletOptions.SectionName));

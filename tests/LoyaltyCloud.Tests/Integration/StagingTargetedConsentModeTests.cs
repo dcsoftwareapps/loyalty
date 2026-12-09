@@ -5,6 +5,8 @@ using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Application.Notifications.Custom.Commands.CreateCustomNotificationCampaign;
 using LoyaltyCloud.Application.Notifications.Custom.Queries.ListCustomNotificationCampaigns;
 using LoyaltyCloud.Common.Services;
+using Microsoft.AspNetCore.Mvc;
+using LoyaltyCloud.Common.Security;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Persistence;
@@ -18,6 +20,117 @@ namespace LoyaltyCloud.Tests.Integration;
 
 public sealed class StagingTargetedConsentModeTests
 {
+    [Fact]
+    [Trait("Category", "TargetedWalletNotifications")]
+    public async Task Production_legacy_messages_send_immediately_and_when_due_without_creating_consent()
+    {
+        using var factory = new CustomWebApplicationFactory("Production", true);
+        await factory.EnsureDatabaseCreatedAsync();
+        var selected = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, DateTime.UtcNow);
+        var optedOut = await SeedGoogleAsync(factory, TenantSeed.KBeautyTenantId, DateTime.UtcNow);
+        var foreign = await SeedGoogleAsync(factory, Guid.NewGuid(), DateTime.UtcNow);
+        await InTenantAsync(factory, async sp =>
+        {
+            var db = sp.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            var card = await db.LoyaltyCards.SingleAsync(x => x.CustomerId == selected.CustomerId);
+            db.CustomerMarketingConsents.Add(new CustomerMarketingConsent(Guid.NewGuid(), card.TenantId,
+                optedOut.CustomerId, false, now, "test", "test-v1"));
+            const string appleToken = "legacy-apple-device";
+            db.DeviceRegistrations.Add(new DeviceRegistration(Guid.NewGuid(), card.TenantId,
+                "legacy-device", "pass.test.loyalty", card.SerialNumber, appleToken, now));
+            var scheduled = new CustomNotificationCampaign(Guid.NewGuid(), card.TenantId, "Scheduled", "NOVEDAD",
+                "Programado", "Detalle", CustomNotificationCampaign.AudienceAllWalletUsers, null, null,
+                now.AddMinutes(-1), now.AddDays(1), now.AddMinutes(-5));
+            var targeted = new CustomNotificationCampaign(Guid.NewGuid(), card.TenantId, "Targeted", "NOVEDAD",
+                "Segmentado", "Detalle", CustomNotificationCampaign.AudienceSelectedCustomers, null, null,
+                now.AddMinutes(-1), now.AddDays(1), now.AddMinutes(-5));
+            var frozen = new LoyaltyNotification(Guid.NewGuid(), card.TenantId, card.CustomerId, card.Id,
+                NotificationType.Custom, "NOVEDAD", "Detalle", now, null, now.AddDays(1),
+                null, null, null, targeted.Id, "Segmentado", "Detalle");
+            frozen.AddDelivery(new NotificationDelivery(Guid.NewGuid(), card.TenantId, frozen.Id,
+                NotificationChannel.GoogleWallet, now));
+            db.AddRange(scheduled, targeted, frozen);
+            await db.SaveChangesAsync();
+
+            var sender = sp.GetRequiredService<ISender>();
+            var immediate = await sender.Send(new CreateCustomNotificationCampaignCommand(
+                "Immediate", "NOVEDAD", "Inmediato", "Detalle", CustomNotificationCampaign.AudienceAllWalletUsers,
+                null, null, null, now.AddDays(1), true));
+            Assert.True(immediate.IsSuccess, immediate.Error);
+            var due = await sender.Send(new LoyaltyCloud.Application.Notifications.Custom.Commands
+                .ProcessDueCustomNotificationCampaigns.ProcessDueCustomNotificationCampaignsCommand(50));
+            Assert.True(due.IsSuccess, due.Error);
+            Assert.Equal(1, due.Value);
+            Assert.Equal(CustomNotificationCampaignStatus.Completed, scheduled.Status);
+            Assert.Equal(CustomNotificationCampaignStatus.Scheduled, targeted.Status);
+
+            var service = sp.GetRequiredService<ILoyaltyNotificationService>();
+            Assert.Equal(0, await service.ProcessPendingAsync(50, 3));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ProcessAsync(frozen.Id));
+            Assert.Equal(NotificationStatus.Pending, frozen.Status);
+            Assert.Equal(2, factory.GoogleWallet.Messages.Count(x => x.ObjectId == selected.ObjectId));
+            Assert.Equal(2, factory.Apn.Calls.Count(x => x.Token == appleToken));
+            Assert.DoesNotContain(factory.GoogleWallet.Messages, x => x.ObjectId == optedOut.ObjectId || x.ObjectId == foreign.ObjectId);
+
+            var wallet = await sp.GetRequiredService<IWalletNotificationReadService>().GetActiveContextAsync(card.Id);
+            Assert.Equal("Programado", wallet.CustomMessage?.ShortMessage);
+
+            var manual = await service.CreateAsync(new CreateLoyaltyNotificationRequest(card.SerialNumber,
+                NotificationType.Custom, "NOVEDAD", "Detalle manual", now.AddHours(1), now.AddDays(1),
+                [NotificationChannel.AppleWallet], "manual-legacy", "api", null, true,
+                ShortMessage: "Manual", LongMessage: "Detalle manual"));
+            Assert.Equal(NotificationStatus.Pending, manual.Status);
+            Assert.Equal(0, await service.ProcessPendingAsync(50, 3));
+            Assert.Equal(NotificationStatus.Delivered, (await service.ProcessAsync(manual.Id)).Status);
+
+            var operational = await service.CreateAsync(new CreateLoyaltyNotificationRequest(card.SerialNumber,
+                NotificationType.PointsAdded, "Puntos", "Saldo actualizado", null, now.AddDays(1),
+                [NotificationChannel.AppleWallet], "operational-legacy", "test", null, true));
+            Assert.Equal(NotificationStatus.Delivered, operational.Status);
+            Assert.Equal(4, factory.Apn.Calls.Count(x => x.Token == appleToken));
+
+            var history = await sender.Send(new ListCustomNotificationCampaignsQuery(null));
+            Assert.Contains(history.Value, x => x.Id == immediate.Value.Id && x.Status == CustomNotificationCampaignStatus.Completed);
+            Assert.Contains(history.Value, x => x.Id == targeted.Id);
+            Assert.False(Assert.Single(await db.CustomerMarketingConsents.ToListAsync()).IsOptedIn);
+            Assert.Empty(await db.CustomerMarketingConsentEvents.ToListAsync());
+        });
+    }
+
+    [Theory]
+    [InlineData("/api/custom-notification-campaigns/recipients/search")]
+    [InlineData("/api/custom-notification-campaigns/preview")]
+    [InlineData("/api/custom-notification-campaigns")]
+    [Trait("Category", "TargetedWalletNotifications")]
+    public async Task Production_rejects_authenticated_targeted_requests(string path)
+    {
+        using var factory = new CustomWebApplicationFactory("Production", true);
+        await factory.EnsureDatabaseCreatedAsync();
+        using var client = factory.CreateClient();
+        var body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            audienceType = CustomNotificationCampaign.AudienceFilteredCustomers,
+            name = "Filtered", title = "NOVEDAD", shortMessage = "Mensaje", longMessage = "Detalle",
+            sendImmediately = true, displayUntilUtc = DateTime.UtcNow.AddDays(1),
+            targeting = new { minimumPoints = 1 }, page = 1, pageSize = 25
+        }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(body) };
+        request.Content.Headers.ContentType = new("application/json");
+        var timestamp = DateTimeOffset.UtcNow.ToString("O");
+        const string operatorId = "qa-preview";
+        request.Headers.Add(AdminApiSignature.TenantSlugHeader, TenantSeed.KBeautySlug);
+        request.Headers.Add(AdminApiSignature.OperatorHeader, operatorId);
+        request.Headers.Add(AdminApiSignature.TimestampHeader, timestamp);
+        request.Headers.Add(AdminApiSignature.SignatureHeader, AdminApiSignature.CreateSignature(
+            "test-admin-api-shared-secret-with-enough-length", "POST", path, timestamp,
+            TenantSeed.KBeautySlug, operatorId, body));
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Contains("todavía no están disponibles", problem?.Detail);
+    }
+
     [Theory]
     [InlineData("Staging")]
     [InlineData("Production")]

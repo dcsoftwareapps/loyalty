@@ -12,10 +12,13 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
 
-    public LoyaltyNotificationRepository(AppDbContext db, ITenantContext tenantContext)
+    private readonly bool _targetedDisabled;
+
+    public LoyaltyNotificationRepository(AppDbContext db, ITenantContext tenantContext, IPromotionalNotificationPolicy promotions)
     {
         _db = db;
         _tenantContext = tenantContext;
+        _targetedDisabled = promotions.TargetedCampaignsDisabled;
     }
 
     public Task<LoyaltyNotification?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
@@ -28,14 +31,19 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
             .Include(n => n.Deliveries)
             .FirstOrDefaultAsync(n => n.TenantId == _tenantContext.RequireTenantId() && n.CorrelationId == correlationId, ct);
 
-    public async Task<bool> TryClaimAsync(Guid id, DateTime nowUtc, CancellationToken ct = default)
+    public async Task<bool> TryClaimAsync(Guid id, DateTime nowUtc, CancellationToken ct = default, bool ignoreSchedule = false)
     {
         var tenantId = _tenantContext.RequireTenantId();
         var staleBefore = nowUtc.AddMinutes(-15);
         var query = _db.LoyaltyNotifications.Where(n => n.TenantId == tenantId && n.Id == id &&
+            (!_targetedDisabled || !_db.CustomNotificationCampaigns.Any(c =>
+                         c.TenantId == n.TenantId && c.Id == n.CustomNotificationCampaignId
+                         && (c.AudienceType == CustomNotificationCampaign.AudienceSelectedCustomers
+                             || c.AudienceType == CustomNotificationCampaign.AudienceFilteredCustomers))) &&
+            (ignoreSchedule || !n.ScheduledAtUtc.HasValue || n.ScheduledAtUtc <= nowUtc) &&
             (n.Status == NotificationStatus.Pending || n.Status == NotificationStatus.Failed ||
              n.Status == NotificationStatus.PartiallyDelivered ||
-             (n.Status == NotificationStatus.Processing && n.ProcessingStartedAt < staleBefore)));
+             (n.Status == NotificationStatus.Processing && n.ProcessingStartedAt <= staleBefore)));
         if (string.Equals(_db.Database.ProviderName, "Microsoft.EntityFrameworkCore.InMemory", StringComparison.Ordinal))
         {
             var notification = await query.SingleOrDefaultAsync(ct);
@@ -44,9 +52,20 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
             await _db.SaveChangesAsync(ct);
             return true;
         }
-        return await query.ExecuteUpdateAsync(setters => setters
+        var claimed = await query.ExecuteUpdateAsync(setters => setters
             .SetProperty(n => n.Status, NotificationStatus.Processing)
             .SetProperty(n => n.ProcessingStartedAt, nowUtc), ct) == 1;
+        if (claimed)
+        {
+            var tracked = _db.LoyaltyNotifications.Local.FirstOrDefault(n => n.Id == id && n.TenantId == tenantId);
+            if (tracked is not null)
+            {
+                await _db.Entry(tracked).ReloadAsync(ct);
+                foreach (var delivery in tracked.Deliveries.ToArray())
+                    await _db.Entry(delivery).ReloadAsync(ct);
+            }
+        }
+        return claimed;
     }
 
     public async Task<IReadOnlyList<LoyaltyNotification>> ListAsync(
@@ -93,8 +112,12 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
         var stuckBefore = nowUtc.AddMinutes(-15);
 
         var rows = await _db.LoyaltyNotifications
-            .Include(n => n.Deliveries)
+            .AsNoTracking()
             .Where(n => n.TenantId == _tenantContext.RequireTenantId()
+                     && (!_targetedDisabled || !_db.CustomNotificationCampaigns.Any(c =>
+                         c.TenantId == n.TenantId && c.Id == n.CustomNotificationCampaignId
+                         && (c.AudienceType == CustomNotificationCampaign.AudienceSelectedCustomers
+                             || c.AudienceType == CustomNotificationCampaign.AudienceFilteredCustomers)))
                      && (!n.ScheduledAtUtc.HasValue || n.ScheduledAtUtc <= nowUtc)
                      && (
                          (n.Status == NotificationStatus.Pending
@@ -115,10 +138,7 @@ internal sealed class LoyaltyNotificationRepository : ILoyaltyNotificationReposi
                                      || (d.AttemptCount >= 3 && d.CompletedAt.Value <= stuckBefore))))
                          || (n.Status == NotificationStatus.Processing
                              && n.ProcessingStartedAt.HasValue
-                             && n.ProcessingStartedAt.Value <= stuckBefore
-                             && n.Deliveries.Any(d =>
-                                 d.Status == NotificationDeliveryStatus.Processing
-                                 && d.AttemptCount < maxAttempts))))
+                             && n.ProcessingStartedAt.Value <= stuckBefore)))
             .OrderBy(n => n.ScheduledAtUtc ?? n.CreatedAt)
             .Take(Math.Clamp(take, 1, 500))
             .ToListAsync(ct);

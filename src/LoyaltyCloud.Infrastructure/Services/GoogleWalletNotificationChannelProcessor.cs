@@ -34,7 +34,8 @@ internal sealed class GoogleWalletNotificationChannelProcessor : INotificationCh
         NotificationDelivery delivery,
         CancellationToken ct = default)
     {
-        delivery.MarkProcessing(_dt.UtcNow);
+        if (delivery.Status != NotificationDeliveryStatus.Processing)
+            delivery.MarkProcessing(_dt.UtcNow);
         var wallet = await _wallets.GetByLoyaltyCardAndProviderAsync(
             notification.LoyaltyCardId,
             DigitalWalletProvider.Google,

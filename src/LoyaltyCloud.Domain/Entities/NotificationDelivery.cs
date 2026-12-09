@@ -68,6 +68,19 @@ public class NotificationDelivery : Entity, ITenantOwned
         RetryAfterUtc = retryAfterUtc;
     }
 
+    public bool IsAutomaticRetryDue(DateTime now, int maxAttempts)
+    {
+        if (Status != NotificationDeliveryStatus.Failed || AttemptCount >= maxAttempts
+            || CompletedAt is not { } completed || RetryAfterUtc > now)
+            return false;
+        if (FailureReason?.StartsWith(NotificationDeliveryFailureReasons.TransientApnsFailurePrefix, StringComparison.Ordinal) != true
+            && FailureReason?.StartsWith(NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix, StringComparison.Ordinal) != true)
+            return false;
+
+        var delayMinutes = AttemptCount switch { 1 => 1, 2 => 5, _ => 15 };
+        return completed <= now.AddMinutes(-delayMinutes);
+    }
+
     public void ResetForRetry()
     {
         if (Status != NotificationDeliveryStatus.Failed)

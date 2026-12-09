@@ -12,10 +12,13 @@ internal sealed class CustomNotificationCampaignRepository : ICustomNotification
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
 
-    public CustomNotificationCampaignRepository(AppDbContext db, ITenantContext tenantContext)
+    private readonly bool _targetedDisabled;
+
+    public CustomNotificationCampaignRepository(AppDbContext db, ITenantContext tenantContext, IPromotionalNotificationPolicy promotions)
     {
         _db = db;
         _tenantContext = tenantContext;
+        _targetedDisabled = promotions.TargetedCampaignsDisabled;
     }
 
     public Task<CustomNotificationCampaign?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
@@ -50,6 +53,8 @@ internal sealed class CustomNotificationCampaignRepository : ICustomNotification
     {
         var rows = await _db.CustomNotificationCampaigns
             .Where(c => c.TenantId == _tenantContext.RequireTenantId()
+                     && (!_targetedDisabled || (c.AudienceType != CustomNotificationCampaign.AudienceSelectedCustomers
+                         && c.AudienceType != CustomNotificationCampaign.AudienceFilteredCustomers))
                      && c.Status == CustomNotificationCampaignStatus.Scheduled
                      && c.ScheduledAtUtc.HasValue
                      && c.ScheduledAtUtc <= nowUtc)

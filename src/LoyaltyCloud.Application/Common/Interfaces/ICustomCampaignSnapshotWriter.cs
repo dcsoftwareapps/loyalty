@@ -6,6 +6,6 @@ namespace LoyaltyCloud.Application.Common.Interfaces;
 /// <summary>Persists the complete recipient snapshot without contacting Wallet providers.</summary>
 public interface ICustomCampaignSnapshotWriter
 {
-    Task CreateAsync(CustomNotificationCampaign campaign,
+    Task<CustomNotificationCampaign> CreateAsync(CustomNotificationCampaign campaign,
         IReadOnlyList<CustomNotificationAudienceRecipientDto> recipients, CancellationToken ct);
 }

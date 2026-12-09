@@ -7,7 +7,7 @@ public interface ILoyaltyNotificationRepository
 {
     Task<LoyaltyNotification?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<LoyaltyNotification?> GetByCorrelationIdAsync(string correlationId, CancellationToken ct = default);
-    Task<bool> TryClaimAsync(Guid id, DateTime nowUtc, CancellationToken ct = default);
+    Task<bool> TryClaimAsync(Guid id, DateTime nowUtc, CancellationToken ct = default, bool ignoreSchedule = false);
     Task<IReadOnlyList<LoyaltyNotification>> ListAsync(
         Guid? customerId,
         NotificationType? type,

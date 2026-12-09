@@ -255,3 +255,9 @@ La base activa de produccion/UAT es `LoyaltyCloudFree`.
 - **Nuevos vs recurrentes:** se integra en Clientes recurrentes para evitar duplicar análisis.
 - **Distribución por nivel:** representa el estado actual; no se presenta histórico porque no existen snapshots de nivel.
 - **Monto registrado:** suma de `PurchaseAmount` en transacciones reales de tipo compra; no se presenta como revenue ni LTV.
+
+## Preparación del corte nocturno
+
+- Ejecutar las puertas operativas del [runbook PROD](PRODUCTION_NIGHT_RUNBOOK.md). Incluye el historial SQL real, conciliación de cola, rollback en Linux, smoke del iOS publicado y prueba cerrada Android contra PROD.
+- Mantener selección manual y filtros nuevos fuera de producción hasta resolver FUNC-001. Preservar mensajes personalizados existentes y la cola operativa. Confirmar los requisitos de consentimiento aplicables a cada audiencia existente antes del corte.
+- Definir la retención de consentimiento antes de permitir el borrado definitivo de negocios con registros de consentimiento. La desactivación ordinaria de clientes conserva el historial.
