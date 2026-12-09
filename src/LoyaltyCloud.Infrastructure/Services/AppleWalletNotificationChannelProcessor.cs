@@ -37,7 +37,8 @@ internal sealed class AppleWalletNotificationChannelProcessor : INotificationCha
             delivery.Id,
             notification.LoyaltyCardId);
 
-        delivery.MarkProcessing(now);
+        if (delivery.Status != NotificationDeliveryStatus.Processing)
+            delivery.MarkProcessing(now);
 
         _logger.LogInformation("Notification {NotificationId}: Loading LoyaltyCard...", notification.Id);
         var card = await _cards.GetByIdAsync(notification.LoyaltyCardId, ct);

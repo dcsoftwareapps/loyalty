@@ -4,6 +4,7 @@ using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace LoyaltyCloud.Infrastructure.Services;
@@ -11,7 +12,7 @@ namespace LoyaltyCloud.Infrastructure.Services;
 internal sealed class CustomCampaignSnapshotWriter(AppDbContext db, ITenantContext tenantContext)
     : ICustomCampaignSnapshotWriter
 {
-    public async Task CreateAsync(CustomNotificationCampaign campaign,
+    public async Task<CustomNotificationCampaign> CreateAsync(CustomNotificationCampaign campaign,
         IReadOnlyList<CustomNotificationAudienceRecipientDto> recipients, CancellationToken ct)
     {
         var tenantId = tenantContext.RequireTenantId();
@@ -48,10 +49,42 @@ internal sealed class CustomCampaignSnapshotWriter(AppDbContext db, ITenantConte
         if (notifications.Count != recipients.Count)
             throw new InvalidOperationException("La audiencia cambió; vuelve a revisar los destinatarios.");
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         campaign.MarkProcessing(now, notifications.Count);
         db.LoyaltyNotifications.AddRange(notifications);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+
+        if (!db.Database.IsRelational())
+        {
+            await db.SaveChangesAsync(ct);
+            return campaign;
+        }
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        try
+        {
+            await strategy.ExecuteInTransactionAsync(db,
+                (context, token) => context.SaveChangesAsync(acceptAllChangesOnSuccess: false, token),
+                (context, token) => context.CustomNotificationCampaigns.AsNoTracking().AnyAsync(
+                    x => x.Id == campaign.Id && x.TenantId == tenantId, token),
+                ct);
+            db.ChangeTracker.AcceptAllChanges();
+            return campaign;
+        }
+        catch (DbUpdateException ex) when (campaign.RequestId is not null &&
+            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            var existing = await db.CustomNotificationCampaigns.AsNoTracking().SingleOrDefaultAsync(
+                x => x.TenantId == tenantId && x.RequestId == campaign.RequestId, ct);
+            if (existing is null)
+                throw;
+
+            foreach (var notification in notifications)
+            {
+                foreach (var delivery in notification.Deliveries.ToArray())
+                    db.Entry(delivery).State = EntityState.Detached;
+                db.Entry(notification).State = EntityState.Detached;
+            }
+            db.Entry(campaign).State = EntityState.Detached;
+            return existing;
+        }
     }
 }

@@ -3,6 +3,7 @@ using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Notifications.Custom;
 using LoyaltyCloud.Common.Results;
 using LoyaltyCloud.Common.Services;
+using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Domain.Repositories;
 using MediatR;
@@ -13,6 +14,7 @@ namespace LoyaltyCloud.Application.Notifications.Custom.Commands.ProcessCustomNo
 public sealed class ProcessCustomNotificationCampaignHandler
     : IRequestHandler<ProcessCustomNotificationCampaignCommand, Result<CustomNotificationCampaignProcessingDto>>
 {
+    private readonly IPromotionalNotificationPolicy _promotions;
     private readonly ICustomNotificationCampaignRepository _campaigns;
     private readonly ILoyaltyNotificationRepository _notifications;
     private readonly ICustomNotificationAudienceReadService _audience;
@@ -22,6 +24,7 @@ public sealed class ProcessCustomNotificationCampaignHandler
     private readonly ILogger<ProcessCustomNotificationCampaignHandler> _logger;
 
     public ProcessCustomNotificationCampaignHandler(
+        IPromotionalNotificationPolicy promotions,
         ICustomNotificationCampaignRepository campaigns,
         ILoyaltyNotificationRepository notifications,
         ICustomNotificationAudienceReadService audience,
@@ -30,6 +33,7 @@ public sealed class ProcessCustomNotificationCampaignHandler
         IDateTimeProvider dt,
         ILogger<ProcessCustomNotificationCampaignHandler> logger)
     {
+        _promotions = promotions;
         _campaigns = campaigns;
         _notifications = notifications;
         _audience = audience;
@@ -58,9 +62,12 @@ public sealed class ProcessCustomNotificationCampaignHandler
                 return Result.Ok(ToProcessingDto(campaign, warnings));
             }
 
+            if (_promotions.TargetedCampaignsDisabled && CustomNotificationCampaign.IsTargetedAudience(campaign.AudienceType))
+                return Result.Fail<CustomNotificationCampaignProcessingDto>("Las campañas segmentadas todavía no están disponibles.");
+
             // A targeted campaign already has a durable, immutable recipient snapshot.
             // Never resolve its filters again on send/retry.
-            if (LoyaltyCloud.Domain.Entities.CustomNotificationCampaign.IsTargetedAudience(campaign.AudienceType))
+            if (CustomNotificationCampaign.IsTargetedAudience(campaign.AudienceType))
                 return campaign.Status == CustomNotificationCampaignStatus.Processing
                     ? Result.Ok(ToProcessingDto(campaign, warnings))
                     : Result.Fail<CustomNotificationCampaignProcessingDto>("La audiencia dirigida aún no está preparada. Revisa la campaña.");

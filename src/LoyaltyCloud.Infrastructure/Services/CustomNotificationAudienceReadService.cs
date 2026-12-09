@@ -20,6 +20,7 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
     private readonly ILogger<CustomNotificationAudienceReadService> _logger;
     private readonly IDateTimeProvider _clock;
     private readonly bool _allowUnconsentedStagingRecipients;
+    private readonly bool _preserveLegacyAudience;
 
     public CustomNotificationAudienceReadService(
         AppDbContext db,
@@ -27,6 +28,7 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
         ITenantLoyaltyLevelReadService tenantLevels,
         ILogger<CustomNotificationAudienceReadService> logger,
         IConfiguration configuration,
+        IPromotionalNotificationPolicy promotions,
         IHostEnvironment environment,
         IDateTimeProvider clock)
     {
@@ -35,6 +37,7 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
         _tenantLevels = tenantLevels;
         _logger = logger;
         _clock = clock;
+        _preserveLegacyAudience = promotions.TargetedCampaignsDisabled;
         _allowUnconsentedStagingRecipients = StagingMarketingConsentPolicy.IsBypassEnabled(configuration, environment);
     }
 
@@ -127,8 +130,11 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
                && customer.TenantId == tenantId
                && card.IsActive
                && customer.IsActive
-               && (_allowUnconsentedStagingRecipients || _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
-                   && consent.CustomerId == customer.Id && consent.IsOptedIn))
+               && (_allowUnconsentedStagingRecipients || (_preserveLegacyAudience
+                   ? !_db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                       && consent.CustomerId == customer.Id && !consent.IsOptedIn)
+                   : _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                       && consent.CustomerId == customer.Id && consent.IsOptedIn)))
             select new
             {
                 customer.Id,
@@ -215,8 +221,11 @@ internal sealed partial class CustomNotificationAudienceReadService : ICustomNot
                && customer.TenantId == tenantId
                && card.IsActive
                && customer.IsActive
-               && (_allowUnconsentedStagingRecipients || _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
-                   && consent.CustomerId == customer.Id && consent.IsOptedIn))
+               && (_allowUnconsentedStagingRecipients || (_preserveLegacyAudience
+                   ? !_db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                       && consent.CustomerId == customer.Id && !consent.IsOptedIn)
+                   : _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                       && consent.CustomerId == customer.Id && consent.IsOptedIn)))
             group lot by new
             {
                 CustomerId = customer.Id,

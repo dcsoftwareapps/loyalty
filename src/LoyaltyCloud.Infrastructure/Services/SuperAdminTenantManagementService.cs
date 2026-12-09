@@ -115,6 +115,12 @@ internal sealed class SuperAdminTenantManagementService : ISuperAdminTenantManag
                 : null;
             try
             {
+                if (await _db.CustomerMarketingConsents.IgnoreQueryFilters()
+                        .AnyAsync(x => x.TenantId == tenantId, cancellationToken)
+                    || await _db.CustomerMarketingConsentEvents.IgnoreQueryFilters()
+                        .AnyAsync(x => x.TenantId == tenantId, cancellationToken))
+                    return Result.Fail("El tenant tiene registros de consentimiento que requieren revisión de retención antes de eliminarlo.");
+
                 if (_db.Database.IsRelational())
                     await DeleteTenantDataWithBulkSqlAsync(tenantId, cancellationToken);
                 else

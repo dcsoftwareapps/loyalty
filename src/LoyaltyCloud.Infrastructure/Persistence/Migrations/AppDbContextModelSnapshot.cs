@@ -1111,6 +1111,7 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2(3)");
 
                     b.Property<DateTime?>("ProcessingStartedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2(3)");
 
                     b.Property<DateTime?>("ScheduledAtUtc")
@@ -1125,6 +1126,7 @@ namespace LoyaltyCloud.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");

@@ -21,11 +21,13 @@ internal sealed class WalletNotificationReadService : IWalletNotificationReadSer
     private readonly ITenantLoyaltyLevelReadService _tenantLevels;
     private readonly ILogger<WalletNotificationReadService> _logger;
     private readonly bool _allowUnconsentedStagingRecipients;
+    private readonly bool _targetedDisabled;
     private static readonly CultureInfo SpanishMexico = CultureInfo.GetCultureInfo("es-MX");
 
     public WalletNotificationReadService(
         AppDbContext db,
         IConfiguration configuration,
+        IPromotionalNotificationPolicy promotions,
         ITenantContext tenantContext,
         ITenantLoyaltyLevelReadService tenantLevels,
         ILogger<WalletNotificationReadService> logger,
@@ -36,6 +38,7 @@ internal sealed class WalletNotificationReadService : IWalletNotificationReadSer
         _tenantContext = tenantContext;
         _tenantLevels = tenantLevels;
         _logger = logger;
+        _targetedDisabled = promotions.TargetedCampaignsDisabled;
         _allowUnconsentedStagingRecipients = StagingMarketingConsentPolicy.IsBypassEnabled(configuration, environment);
     }
 
@@ -53,13 +56,19 @@ internal sealed class WalletNotificationReadService : IWalletNotificationReadSer
             .AsNoTracking()
             .Where(n => n.TenantId == tenantId
                      && n.LoyaltyCardId == loyaltyCardId
-                     && (n.Type != NotificationType.Custom || !n.CustomNotificationCampaignId.HasValue ||
-                         _allowUnconsentedStagingRecipients ||
-                         _db.CustomerMarketingConsents.Any(consent =>
-                         consent.TenantId == tenantId && consent.CustomerId == n.CustomerId && consent.IsOptedIn))
+                     && (n.Type != NotificationType.Custom || (_targetedDisabled
+                         ? !_db.CustomNotificationCampaigns.Any(c => c.TenantId == tenantId
+                             && c.Id == n.CustomNotificationCampaignId
+                             && (c.AudienceType == CustomNotificationCampaign.AudienceSelectedCustomers
+                                 || c.AudienceType == CustomNotificationCampaign.AudienceFilteredCustomers))
+                           && !_db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                               && consent.CustomerId == n.CustomerId && !consent.IsOptedIn)
+                         : !n.CustomNotificationCampaignId.HasValue || _allowUnconsentedStagingRecipients
+                           || _db.CustomerMarketingConsents.Any(consent => consent.TenantId == tenantId
+                               && consent.CustomerId == n.CustomerId && consent.IsOptedIn)))
                      && (n.Status == NotificationStatus.Delivered ||
                          n.Status == NotificationStatus.PartiallyDelivered ||
-                         (n.Type == NotificationType.Custom && n.CustomNotificationCampaignId.HasValue &&
+                         (!_targetedDisabled && n.Type == NotificationType.Custom && n.CustomNotificationCampaignId.HasValue &&
                           n.Status == NotificationStatus.Processing))
                      && n.DisplayUntilUtc.HasValue
                      && n.DisplayUntilUtc > now)

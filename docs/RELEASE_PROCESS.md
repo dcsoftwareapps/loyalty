@@ -2,6 +2,10 @@
 
 This document defines the simple STG and PROD release process for LoyaltyCloud.
 
+For the .NET 10 overnight cutover, use the [production runbook](PRODUCTION_NIGHT_RUNBOOK.md).
+Identify live binaries through OneDeploy and the active assemblies, then verify both rollback
+packages and the runtime recovery path before stopping production.
+
 ## .NET 10 release prerequisite — 2026-12-01
 
 The repository migration to .NET 10 LTS/EF Core 10 has developer-confirmed backend

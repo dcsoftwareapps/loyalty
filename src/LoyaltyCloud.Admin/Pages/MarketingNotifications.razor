@@ -15,6 +15,7 @@
 @using LoyaltyCloud.Domain.Repositories
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Mvc
+@inject IPromotionalNotificationPolicy PromotionalPolicy
 @inject AdminApiClient Api
 @inject AdminToast Toast
 @inject ILogger<MarketingNotifications> Logger
@@ -75,8 +76,11 @@
                 <label for="audience-type">Audiencia</label>
                 <select id="audience-type" @bind="form.AudienceType" @bind:after="OnAudienceChanged">
                     <option value="@CustomNotificationCampaign.AudienceAllWalletUsers">Todos los clientes</option>
-                    <option value="@CustomNotificationCampaign.AudienceSelectedCustomers">Seleccionar clientes</option>
-                    <option value="@CustomNotificationCampaign.AudienceFilteredCustomers">Todos los que coincidan con filtros</option>
+                    @if (!PromotionalPolicy.TargetedCampaignsDisabled)
+                    {
+                        <option value="@CustomNotificationCampaign.AudienceSelectedCustomers">Seleccionar clientes</option>
+                        <option value="@CustomNotificationCampaign.AudienceFilteredCustomers">Todos los que coincidan con filtros</option>
+                    }
                     @foreach (var level in levelOptions)
                     {
                         <option value="@level.Name">Nivel minimo: @level.Name</option>
@@ -336,7 +340,10 @@
                         <div class="kb-actions-inline">
                             @if (campaign.Status == CustomNotificationCampaignStatus.Scheduled)
                             {
-                                <button class="kb-btn kb-btn--primary kb-btn--small" @onclick="@(() => SendAsync(campaign.Id))" disabled="@busy">Enviar</button>
+                                @if (!PromotionalPolicy.TargetedCampaignsDisabled || !CustomNotificationCampaign.IsTargetedAudience(campaign.AudienceType))
+                                {
+                                    <button class="kb-btn kb-btn--primary kb-btn--small" @onclick="@(() => SendAsync(campaign.Id))" disabled="@busy">Enviar</button>
+                                }
                                 <button class="kb-btn kb-btn--ghost kb-btn--small" @onclick="@(() => CancelAsync(campaign.Id))" disabled="@busy">Cancelar</button>
                             }
                             else

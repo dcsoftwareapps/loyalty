@@ -24,14 +24,16 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenant;
     private readonly ICustomNotificationAudienceReadService _audience;
+    private readonly IPromotionalNotificationPolicy _promotions;
 
     public CustomNotificationCampaignsController(ISender sender, AppDbContext db,
-        ITenantContext tenant, ICustomNotificationAudienceReadService audience)
+        ITenantContext tenant, ICustomNotificationAudienceReadService audience, IPromotionalNotificationPolicy promotions)
     {
         _sender = sender;
         _db = db;
         _tenant = tenant;
         _audience = audience;
+        _promotions = promotions;
     }
 
     private async Task<bool> CanManageAsync(CancellationToken ct)
@@ -46,9 +48,13 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
     private IActionResult NotAllowed() => StatusCode(StatusCodes.Status403Forbidden,
         new ProblemDetails { Title = "Acceso restringido", Detail = "Sólo un administrador activo puede gestionar estos mensajes." });
 
+    private IActionResult TargetingUnavailable() => BadRequest(new ProblemDetails
+        { Title = "Campañas segmentadas", Detail = "Las campañas segmentadas todavía no están disponibles." });
+
     [HttpPost("recipients/search")]
     public async Task<IActionResult> SearchRecipients([FromBody] SearchTargetedRecipientsRequest body, CancellationToken ct)
     {
+        if (_promotions.TargetedCampaignsDisabled) return TargetingUnavailable();
         if (!await CanManageAsync(ct)) return NotAllowed();
         if (body.Targeting is null)
             return BadRequest(new ProblemDetails { Title = "Filtros de clientes", Detail = "Indica los filtros de búsqueda." });
@@ -61,6 +67,8 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Preview([FromBody] PreviewCustomNotificationAudienceRequest body, CancellationToken ct)
     {
+        if (_promotions.TargetedCampaignsDisabled && CustomNotificationCampaign.IsTargetedAudience(body.AudienceType))
+            return TargetingUnavailable();
         if (CustomNotificationCampaign.IsTargetedAudience(body.AudienceType) && !await CanManageAsync(ct)) return NotAllowed();
         var result = await _sender.Send(new PreviewCustomNotificationAudienceQuery(
             body.AudienceType,
@@ -107,6 +115,8 @@ public sealed class CustomNotificationCampaignsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] CustomNotificationCampaignRequest body, CancellationToken ct)
     {
+        if (_promotions.TargetedCampaignsDisabled && CustomNotificationCampaign.IsTargetedAudience(body.AudienceType))
+            return TargetingUnavailable();
         if (CustomNotificationCampaign.IsTargetedAudience(body.AudienceType) && !await CanManageAsync(ct)) return NotAllowed();
         var result = await _sender.Send(new CreateCustomNotificationCampaignCommand(
             body.Name,

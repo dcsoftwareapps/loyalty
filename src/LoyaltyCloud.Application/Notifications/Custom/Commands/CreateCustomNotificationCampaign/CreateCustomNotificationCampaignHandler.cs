@@ -14,6 +14,7 @@ namespace LoyaltyCloud.Application.Notifications.Custom.Commands.CreateCustomNot
 public sealed class CreateCustomNotificationCampaignHandler
     : IRequestHandler<CreateCustomNotificationCampaignCommand, Result<CustomNotificationCampaignDto>>
 {
+    private readonly IPromotionalNotificationPolicy _promotions;
     private readonly ICustomNotificationCampaignRepository _campaigns;
     private readonly ITenantContext _tenantContext;
     private readonly IUnitOfWork _uow;
@@ -24,6 +25,7 @@ public sealed class CreateCustomNotificationCampaignHandler
     private readonly ILogger<CreateCustomNotificationCampaignHandler> _logger;
 
     public CreateCustomNotificationCampaignHandler(
+        IPromotionalNotificationPolicy promotions,
         ICustomNotificationCampaignRepository campaigns,
         ITenantContext tenantContext,
         IUnitOfWork uow,
@@ -33,6 +35,7 @@ public sealed class CreateCustomNotificationCampaignHandler
         ICustomNotificationAudienceReadService audience,
         ICustomCampaignSnapshotWriter snapshot)
     {
+        _promotions = promotions;
         _campaigns = campaigns;
         _tenantContext = tenantContext;
         _uow = uow;
@@ -45,6 +48,9 @@ public sealed class CreateCustomNotificationCampaignHandler
 
     public async Task<Result<CustomNotificationCampaignDto>> Handle(CreateCustomNotificationCampaignCommand command, CancellationToken ct)
     {
+        if (_promotions.TargetedCampaignsDisabled && CustomNotificationCampaign.IsTargetedAudience(command.AudienceType))
+            return Result.Fail<CustomNotificationCampaignDto>("Las campañas segmentadas todavía no están disponibles.");
+
         try
         {
             if (CustomNotificationCampaign.IsTargetedAudience(command.AudienceType) && !command.SendImmediately)
@@ -101,8 +107,8 @@ public sealed class CreateCustomNotificationCampaignHandler
             await _campaigns.AddAsync(campaign, ct);
             if (recipients is not null)
             {
-                await _snapshot.CreateAsync(campaign, recipients, ct);
-                return Result.Ok(CustomNotificationCampaignMapper.ToDto(campaign));
+                var saved = await _snapshot.CreateAsync(campaign, recipients, ct);
+                return Result.Ok(CustomNotificationCampaignMapper.ToDto(saved));
             }
             await _uow.SaveChangesAsync(ct);
 
