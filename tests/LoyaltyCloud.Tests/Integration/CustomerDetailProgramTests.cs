@@ -35,13 +35,17 @@ public sealed class CustomerDetailProgramTests
         Assert.True(response.StatusCode == HttpStatusCode.OK, string.Join("\n", errors.Exceptions));
         Assert.Equal($"/customers/{customerId}", response.RequestMessage!.RequestUri!.AbsolutePath);
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        foreach (var text in new[] { "Customer Detail Test", "6465550101", "Información general", "Guardar cumpleaños", "CD-DETAIL", "Eliminar cliente" })
+        foreach (var text in new[] { "Customer Detail Test", "6465550101", "Información general", "Editar cumpleaños", "Tarjeta digital", "Historial de mensajes", "Eliminar cliente" })
             Assert.Contains(text, html);
-        foreach (var text in new[] { "Sumar puntos", "Estadísticas rápidas", "Puntos actuales", "Nivel actual", "Fecha de nivel", "Auditoría de saldo", "Próxima expiración", "Rolling Progress", "Historial de puntos", "Lotes de puntos", "Consumo FIFO", "Historial de canjes", "Bronce" })
+        foreach (var text in new[] { "Sumar puntos", "Puntos disponibles", "Puntos acumulados en 12 meses",
+            "Nivel actual", "Historial de movimientos", "Historial de canjes", "Bronce" })
         {
             if (program == LoyaltyProgramType.Points) Assert.Contains(text, html);
             else Assert.DoesNotContain(text, html);
         }
+        foreach (var text in new[] { "Auditoría de saldo", "Rolling Progress", "Lotes de puntos", "Consumo FIFO",
+            "Dispositivos Apple registrados", "Último push Apple", "Objeto Google Wallet", "Guardar cumpleaños" })
+            Assert.DoesNotContain(text, html);
     }
 
     [Theory]

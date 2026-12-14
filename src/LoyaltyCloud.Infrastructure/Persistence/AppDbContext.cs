@@ -22,6 +22,8 @@ public class AppDbContext : DbContext, IUnitOfWork
     private static readonly Guid MissingTenantId = Guid.Empty;
 
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerMarketingConsent> CustomerMarketingConsents => Set<CustomerMarketingConsent>();
+    public DbSet<CustomerMarketingConsentEvent> CustomerMarketingConsentEvents => Set<CustomerMarketingConsentEvent>();
     public DbSet<StampProgramVersion> StampProgramVersions => Set<StampProgramVersion>();
     public DbSet<StampRewardDefinition> StampRewardDefinitions => Set<StampRewardDefinition>();
     public DbSet<StampRewardIdentity> StampRewardIdentities => Set<StampRewardIdentity>();
@@ -241,6 +243,8 @@ public class AppDbContext : DbContext, IUnitOfWork
         ApplyTenantQueryFilter<StampOperationReceipt>(modelBuilder);
         ApplyTenantQueryFilter<StampPassEventContext>(modelBuilder);
         ApplyTenantQueryFilter<Customer>(modelBuilder);
+        ApplyTenantQueryFilter<CustomerMarketingConsent>(modelBuilder);
+        ApplyTenantQueryFilter<CustomerMarketingConsentEvent>(modelBuilder);
         ApplyTenantQueryFilter<LoyaltyCard>(modelBuilder);
         ApplyTenantQueryFilter<RewardCatalogItem>(modelBuilder);
         ApplyTenantQueryFilter<ProgramConfig>(modelBuilder);

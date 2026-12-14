@@ -212,6 +212,8 @@ public sealed class GoogleWalletCampaignNotificationTests : IClassFixture<Custom
         var card = new LoyaltyCard(Guid.NewGuid(), tenantId, customer.Id, serial, now);
         db.Customers.Add(customer);
         db.LoyaltyCards.Add(card);
+        db.CustomerMarketingConsents.Add(new CustomerMarketingConsent(Guid.NewGuid(), tenantId,
+            customer.Id, true, now, "test-explicit-opt-in", "wallet-promotions-v1"));
 
         if (apple)
         {
@@ -231,13 +233,15 @@ public sealed class GoogleWalletCampaignNotificationTests : IClassFixture<Custom
     private static async Task RemoveTestRowsAsync(AppDbContext db)
     {
         var cards = await db.LoyaltyCards.Where(c => c.SerialNumber.StartsWith("GW-NOTIFY-")).ToListAsync();
-        var cardIds = cards.Select(c => c.Id).ToArray();
-        var customerIds = cards.Select(c => c.CustomerId).ToArray();
+        var cardIds = cards.Select(c => c.Id).ToList();
+        var customerIds = cards.Select(c => c.CustomerId).ToList();
         db.NotificationDeliveries.RemoveRange(db.NotificationDeliveries.Where(d => db.LoyaltyNotifications.Any(n => n.Id == d.LoyaltyNotificationId && cardIds.Contains(n.LoyaltyCardId))));
         db.LoyaltyNotifications.RemoveRange(db.LoyaltyNotifications.Where(n => cardIds.Contains(n.LoyaltyCardId)));
         db.MemberDigitalWallets.RemoveRange(db.MemberDigitalWallets.Where(w => cardIds.Contains(w.LoyaltyCardId)));
         db.DeviceRegistrations.RemoveRange(db.DeviceRegistrations.Where(d => d.SerialNumber.StartsWith("GW-NOTIFY-")));
         db.LoyaltyCards.RemoveRange(cards);
+        db.CustomerMarketingConsentEvents.RemoveRange(db.CustomerMarketingConsentEvents.Where(x => customerIds.Contains(x.CustomerId)));
+        db.CustomerMarketingConsents.RemoveRange(db.CustomerMarketingConsents.Where(x => customerIds.Contains(x.CustomerId)));
         db.Customers.RemoveRange(db.Customers.Where(c => customerIds.Contains(c.Id)));
         db.CustomNotificationCampaigns.RemoveRange(db.CustomNotificationCampaigns.Where(c => c.Name == "Mixed wallet campaign"));
         await db.SaveChangesAsync();

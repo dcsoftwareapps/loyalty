@@ -303,6 +303,91 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
             response.Headers.Location?.AbsolutePath);
     }
 
+    [Theory]
+    [InlineData("/giftcards", "Saldo en circulación")]
+    [InlineData("/giftcards/cards", "Destinatario QA")]
+    [InlineData("/giftcards/redeem", "Consultar saldo")]
+    [Trait("Category", "GiftCards")]
+    public async Task Enabled_gift_cards_render_authenticated_admin_routes(string path, string expected)
+    {
+        using var factory = new AdminWebApplicationFactory { OverlapLayoutProgramRead = true };
+        await factory.EnsureDatabaseCreatedAsync();
+        await using (var otherTenant = factory.Services.CreateAsyncScope())
+        {
+            var tenantId = Guid.NewGuid();
+            otherTenant.ServiceProvider.GetRequiredService<IMutableTenantContext>()
+                .SetTenant(tenantId, "other-tenant");
+            var db = otherTenant.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.GiftCards.Add(new GiftCard(Guid.NewGuid(), tenantId, "GC-XXXX-YYYY-ZZZZ",
+                GiftCard.HashClaimToken("other-tenant-test-token"), 9999m, "MXN", null,
+                "Destinatario de otro tenant", null, null, null, null, GiftCardSource.Manual,
+                Guid.NewGuid(), DateTime.UtcNow, null));
+            await db.SaveChangesAsync();
+        }
+        using (var scope = factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<IMutableTenantContext>()
+                .SetTenant(TenantSeed.KBeautyTenantId, TenantSeed.KBeautySlug);
+            var giftCards = scope.ServiceProvider.GetRequiredService<LoyaltyCloud.Application.GiftCards.IGiftCardService>();
+            await giftCards.UpdateSettingsAsync(new(true, true, true, false, GiftCardExpirationMode.Never, null,
+                "MXN", "Tarjeta QA", "#222222", "#FFFFFF", null, null, null, null));
+            var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+            var prior = accessor.HttpContext;
+            accessor.HttpContext = new DefaultHttpContext
+            {
+                User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                    [new System.Security.Claims.Claim("sub", Guid.NewGuid().ToString())], "qa"))
+            };
+            try
+            {
+                var issued = await giftCards.IssueAsync(new(100m, null, "Destinatario QA", null, null, null, null));
+                var found = await giftCards.GetByClaimTokenAsync(issued.ClaimToken);
+                Assert.NotNull(found);
+                Assert.Equal(issued.Card.Code, found.Card.Code);
+                var redeemed = await giftCards.RedeemAsync(found.Card.Code, 25m, Guid.NewGuid().ToString("N"), null, null);
+                Assert.True(redeemed.Success, redeemed.Error);
+                Assert.NotNull(redeemed.Detail);
+                Assert.Equal(75m, redeemed.Detail.Card.CurrentBalance);
+                Assert.Contains(redeemed.Detail.Transactions, x => x.Type == GiftCardTransactionType.Redeemed && x.BalanceAfter == 75m);
+            }
+            finally { accessor.HttpContext = prior; }
+        }
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("Cookie", await factory.CreateTenantAdminCookieAsync());
+        using var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains(expected, html);
+        Assert.Contains($"href=\"{path}\"", html);
+        Assert.DoesNotContain("Destinatario de otro tenant", html);
+
+        using var navigation = new HttpRequestMessage(HttpMethod.Get, path);
+        navigation.Headers.Accept.ParseAdd("text/html; blazor-enhanced-nav=on");
+        using var navigated = await client.SendAsync(navigation);
+        Assert.Equal(HttpStatusCode.OK, navigated.StatusCode);
+        Assert.Contains(expected, WebUtility.HtmlDecode(await navigated.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task Internal_render_failure_returns_generic_500_and_unknown_route_returns_404()
+    {
+        using var factory = new AdminWebApplicationFactory { FailLayoutProgramRead = true };
+        await factory.EnsureDatabaseCreatedAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+        client.DefaultRequestHeaders.Add("Cookie", await factory.CreateTenantAdminCookieAsync());
+        using var failure = await client.GetAsync("/dashboard");
+        Assert.Equal(HttpStatusCode.InternalServerError, failure.StatusCode);
+        Assert.Equal("application/problem+json", failure.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain("Simulated layout failure", await failure.Content.ReadAsStringAsync());
+
+        using var missing = await client.GetAsync("/qa-nonexistent-page");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
     [Fact]
     [Trait("Category", "AdminRouting")]
     public async Task Privacy_serves_public_policy_without_admin_layout_or_redirect()
@@ -687,7 +772,7 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         Assert.Contains("Código", source);
         Assert.DoesNotContain("Buscar Gift Card", source);
         Assert.Contains("Otra Gift Card", source);
-        Assert.Contains("@if (giftCardDetail is not null || giftCardSuccessMessage is not null)", source);
+        Assert.Contains("@if (giftCardDetail is not null || giftCardCompleted)", source);
         Assert.DoesNotContain("Volver a caja", source);
         Assert.Contains("+ Sumar puntos", source);
         Assert.Contains("Canjear recompensa", source);
@@ -745,7 +830,8 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         Assert.Contains("GiftCardCodeRegex", source);
         Assert.Contains("ResetGiftCardFlow()", source);
         Assert.Contains("ResetPointsFlow()", source);
-        Assert.Contains("giftCardSuccessMessage = result.Detail is null", source);
+        Assert.Contains("GiftCards.GetSettingsAsync()).AllowPartialRedemption", source);
+        Assert.Contains("await Toast.SuccessAsync(GiftCardPresentation.RedemptionConfirmation", source);
         Assert.Contains("surface = CashierSurface.Points", source);
         Assert.DoesNotContain("IGiftCardClaimService GiftCardClaims", source);
         Assert.DoesNotContain("GiftCardClaims.GetAsync", source);
@@ -1226,7 +1312,7 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         Assert.Contains("Configuration[\"Admin:PublicBaseUrl\"]", source);
         Assert.Contains("GetPublicAdminBaseUri()", source);
         Assert.Contains("{tenantSlug.Trim().ToLowerInvariant()}/join", source);
-        Assert.Contains("QrCodeSvgGenerator.GenerateDataUri(registrationUrl", source);
+        Assert.Contains("RegistrationQr.GenerateDataUriAsync(registrationUrl)", source);
         Assert.Contains("PrintQrAsync", source);
         Assert.Contains("window.print", source);
         Assert.Contains("BusinessName", source);
@@ -1355,7 +1441,8 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         Assert.Contains("qrDetected = true;", redeemSource);
         Assert.Contains("qrDetected = false;", redeemSource);
         Assert.Contains("await RefreshAfterRedemptionAsync(serial);", redeemSource);
-        Assert.Contains("success = result.Value;", redeemSource);
+        Assert.Contains("await Toast.SuccessAsync", redeemSource);
+        Assert.Contains("monetaryEdited && MonetaryValidationError is not null", redeemSource);
         Assert.Contains("errorMessage = result.Error;", redeemSource);
     }
 
@@ -1393,7 +1480,9 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
 
         Assert.Contains("value=\"@amountInput\"", scanSource);
         Assert.Contains("@oninput=\"HandleAmountInput\"", scanSource);
-        Assert.Contains("private void HandleAmountInput(ChangeEventArgs e)", scanSource);
+        Assert.Contains("private async Task HandleAmountInput(ChangeEventArgs e)", scanSource);
+        Assert.Contains("api/points/preview", scanSource);
+        Assert.Contains("ClearPreview();", scanSource);
         Assert.Contains("private decimal PurchaseAmount", scanSource);
         Assert.Contains("private bool IsPurchaseAmountValid", scanSource);
         Assert.Contains("Confirmar compra de ${PurchaseAmount:0.00}", scanSource);
@@ -1506,7 +1595,9 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
             source.IndexOf("id=\"schedule-delivery\"", StringComparison.Ordinal) <
             source.IndexOf("id=\"scheduled-at\"", StringComparison.Ordinal));
         Assert.Contains("@if (!confirmSend)", source);
-        Assert.Contains("@if (confirmSend && preview is not null)", source);
+        Assert.Contains("@if (preview is not null)", source);
+        Assert.Contains("<CampaignAudienceSummary", source);
+        Assert.Contains("if (busy || !confirmSend || preview is not { TotalRecipients: > 0 }", source);
         Assert.Contains("RequestConfirmationAsync", source);
         Assert.Contains("CancelConfirmation", source);
         Assert.Contains("¿Enviar este mensaje ahora?", source);
@@ -1685,7 +1776,8 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
     {
         var source = File.ReadAllText(Path.Combine(GetRepositoryRoot(), "src", "LoyaltyCloud.Admin", "Pages", "Config.razor"));
 
-        Assert.Contains("LoyaltyConstants.ConfigKeys.PointsPerPesoUnit => \"Pesos por 1 punto\"", source);
+        Assert.Contains("LoyaltyConstants.ConfigKeys.PointsPerPesoUnit => \"Puntos por $1 de descuento\"", source);
+        Assert.Contains("Puntos necesarios para obtener $1 MXN en un canje directo.", source);
         Assert.Contains("LoyaltyConstants.ConfigKeys.WelcomeBonusPoints => \"Puntos de bienvenida\"", source);
         Assert.Contains("LoyaltyConstants.ConfigKeys.BirthdayMultiplier => \"Multiplicador cumpleaños\"", source);
         Assert.Contains("LoyaltyConstants.ConfigKeys.PointsExpirationEnabled => \"Expiracion de puntos activa\"", source);
@@ -2031,10 +2123,12 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
         private readonly string _dbName = "LoyaltyCloudAdminRouting-" + Guid.NewGuid().ToString("N");
         private readonly FakeApnService _apn = new();
         private readonly FakeStorageService _storage = new();
+        public bool OverlapLayoutProgramRead { get; init; }
+        public bool FailLayoutProgramRead { get; init; }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Development");
+            builder.UseEnvironment(FailLayoutProgramRead ? "Staging" : "Development");
 
             builder.ConfigureAppConfiguration((_, config) =>
             {
@@ -2073,7 +2167,59 @@ public sealed class AdminRoutingTests : IClassFixture<AdminRoutingTests.AdminWeb
                 services.AddSingleton<IPassGeneratorService, FakePassGeneratorService>();
                 services.AddSingleton<IApnService>(_apn);
                 services.AddSingleton<IStorageService>(_storage);
+
+                if (OverlapLayoutProgramRead || FailLayoutProgramRead)
+                {
+                    var implementation = services.Single(service =>
+                        service.ServiceType == typeof(ITenantProgramReadService)).ImplementationType!;
+                    services.RemoveAll<ITenantProgramReadService>();
+                    services.AddScoped<ITenantProgramReadService>(provider =>
+                        FailLayoutProgramRead
+                            ? new FailingProgramRead()
+                            : new OverlappingProgramRead(
+                                (ITenantProgramReadService)ActivatorUtilities.CreateInstance(provider, implementation),
+                                provider.GetRequiredService<IHttpContextAccessor>()));
+                }
             });
+        }
+
+        private sealed class FailingProgramRead : ITenantProgramReadService
+        {
+            public Task<LoyaltyProgramType> GetCurrentAsync(CancellationToken ct = default) =>
+                throw new InvalidOperationException("Simulated layout failure");
+        }
+
+        private sealed class OverlappingProgramRead(
+            ITenantProgramReadService program,
+            IHttpContextAccessor accessor) : ITenantProgramReadService
+        {
+            public async Task<LoyaltyProgramType> GetCurrentAsync(CancellationToken ct = default)
+            {
+                // The InMemory provider calls the projection inside EF's query critical section.
+                var db = accessor.HttpContext!.RequestServices.GetRequiredService<AppDbContext>();
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                string HoldQuery(string code)
+                {
+                    entered.TrySetResult();
+                    release.Task.GetAwaiter().GetResult();
+                    return code;
+                }
+
+                Func<string, string> project = HoldQuery;
+                var pending = Task.Run(() => db.GiftCards.AsNoTracking()
+                    .Select(card => project(card.PublicCode)).FirstAsync(ct), ct);
+                try
+                {
+                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                    return await program.GetCurrentAsync(ct);
+                }
+                finally
+                {
+                    release.TrySetResult();
+                    await pending;
+                }
+            }
         }
 
         public async Task EnsureDatabaseCreatedAsync()

@@ -1,12 +1,13 @@
 @inherits LayoutComponentBase
-@inject LoyaltyCloud.Application.Common.Interfaces.ITenantBrandingReadService Branding
-@inject LoyaltyCloud.Application.Common.Interfaces.ITenantContext TenantContext
+@using LoyaltyCloud.Application.Common.Interfaces
+@inject ITenantBrandingReadService Branding
+@inject ITenantContext TenantContext
 @inject LoyaltyCloud.Admin.Auth.AdminAuthService Auth
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
 @inject LoyaltyCloud.Application.GiftCards.IGiftCardService GiftCards
 @inject LoyaltyCloud.Admin.Services.GiftCardFeatureState GiftCardFeatureState
-@inject LoyaltyCloud.Application.Common.Interfaces.ITenantProgramReadService Programs
+@inject IServiceScopeFactory ScopeFactory
 @inject LoyaltyCloud.Admin.Auth.AdminTenantContextInitializer TenantInitializer
 @implements IDisposable
 
@@ -150,7 +151,7 @@
         }
 
         await TenantInitializer.EnsureTenantContextAsync();
-        var program = await Programs.GetCurrentAsync();
+        var program = await ReadProgramAsync();
         isPoints = program == LoyaltyCloud.Domain.Enums.LoyaltyProgramType.Points;
         pageAllowed = AdminProgramNavigation.IsAllowed(program, Navigation.ToBaseRelativePath(Navigation.Uri));
 
@@ -164,5 +165,16 @@
         catch { giftCardsEnabled = false; }
 
         canRender = true;
+    }
+
+    private async Task<LoyaltyCloud.Domain.Enums.LoyaltyProgramType> ReadProgramAsync()
+    {
+        // Layout and page lifecycle methods can overlap in the request or circuit.
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<IMutableTenantContext>()
+            .SetTenant(TenantContext.RequireTenantId(), TenantContext.TenantSlug!);
+        return await services.GetRequiredService<ITenantProgramReadService>()
+            .GetCurrentAsync();
     }
 }

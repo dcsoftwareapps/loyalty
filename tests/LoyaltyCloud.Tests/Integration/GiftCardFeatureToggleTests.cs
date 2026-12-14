@@ -39,12 +39,14 @@ public sealed class GiftCardFeatureToggleTests
     public void Sidebar_OrderAndFeatureEntriesMatchFinalInformationArchitecture()
     {
         var source = Read("src", "LoyaltyCloud.Admin", "Components", "Layout", "MainLayout.razor");
-        var principal = source.IndexOf(">Principal</span>", StringComparison.Ordinal);
-        var programa = source.IndexOf(">Programa</span>", StringComparison.Ordinal);
-        var giftCards = source.IndexOf(">Tarjetas de regalo</span>", StringComparison.Ordinal);
-        var reportes = source.IndexOf(">Reportes</span>", StringComparison.Ordinal);
-        var gestion = source.IndexOf(">Gestión</span>", StringComparison.Ordinal);
-        Assert.True(principal < programa && programa < giftCards && giftCards < reportes && reportes < gestion);
+        int Section(string name) => source.IndexOf($"<span class=\"kb-sidebar-section\">{name}</span>", StringComparison.Ordinal);
+        var principal = Section("Principal");
+        var programa = Section("Programa");
+        var giftCards = Section("Tarjetas de regalo");
+        var reportes = Section("Reportes");
+        var configuracion = Section("Configuración");
+        Assert.True(principal >= 0 && principal < programa && programa < giftCards
+            && giftCards < reportes && reportes < configuracion);
         Assert.Contains("GiftCardFeatureState.Changed", source);
     }
 
@@ -53,10 +55,13 @@ public sealed class GiftCardFeatureToggleTests
     {
         var routes = Read("src", "LoyaltyCloud.Admin", "Routes.razor");
         var redirect = Read("src", "LoyaltyCloud.Admin", "Components", "RedirectUnauthorized.razor");
+        var auth = Read("src", "LoyaltyCloud.Admin", "Auth", "AdminAuthService.cs");
         Assert.Contains("RedirectUnauthorized", routes);
         Assert.Contains("IsAuthenticated == true", redirect);
-        Assert.Contains("principal.IsInRole(TenantUserRoles.Cashier) ? \"/cashier\" : \"/dashboard\"", redirect);
+        Assert.Contains("Auth.GetAuthenticatedLandingPathAsync(principal)", redirect);
         Assert.Contains("Nav.NavigateTo(destination)", redirect);
+        Assert.Contains("if (principal.IsInRole(TenantUserRoles.Cashier)) return \"/cashier\";", auth);
+        Assert.Contains("await ReadPrincipalProgramAsync(principal) == LoyaltyProgramType.Stamps ? \"/cashier\" : \"/dashboard\"", auth);
     }
 
     [Fact]
@@ -219,41 +224,38 @@ public sealed class GiftCardFeatureToggleTests
     }
 
     [Fact]
-    public void GiftCardSettingsPanel_RendersSaveFeedbackBelowBottomSaveButton()
+    public void GiftCardSettingsPanel_KeepsErrorsBySaveAndReportsSuccessGlobally()
     {
         var panel = Read("src", "LoyaltyCloud.Admin", "Components", "GiftCardSettingsPanel.razor");
 
         var save = panel.IndexOf("@onclick=\"Save\"", StringComparison.Ordinal);
         var error = panel.IndexOf("@if(error is not null)", StringComparison.Ordinal);
-        var success = panel.IndexOf("@if(success is not null)", StringComparison.Ordinal);
 
         Assert.True(save > 0);
         Assert.True(save < error);
-        Assert.True(save < success);
         Assert.Equal(1, panel.Split("@if(error is not null)", StringSplitOptions.None).Length - 1);
-        Assert.Equal(1, panel.Split("@if(success is not null)", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("@if(success is not null)", panel);
+        Assert.Contains("await Toast.SuccessAsync(\"Configuración guardada correctamente.\")", panel);
     }
 
     [Fact]
-    public void ConfigurationTabs_RenderSaveFeedbackBelowTheirSaveActions()
+    public void ConfigurationTabs_KeepFieldErrorsAndReportSavedChangesGlobally()
     {
         var source = Read("src", "LoyaltyCloud.Admin", "Pages", "Config.razor");
 
         var digitalSave = source.IndexOf("SaveWalletBrandingAsync", StringComparison.Ordinal);
         var pointsSection = source.IndexOf("Reglas de puntos y beneficios", StringComparison.Ordinal);
         var pointsSave = source.IndexOf("SaveAsync", pointsSection, StringComparison.Ordinal);
-        var firstSuccess = source.IndexOf("@if (successMsg is not null)", StringComparison.Ordinal);
         var firstError = source.IndexOf("@if (errorMsg is not null)", StringComparison.Ordinal);
-        var secondSuccess = source.IndexOf("@if (successMsg is not null)", firstSuccess + 1, StringComparison.Ordinal);
         var secondError = source.IndexOf("@if (errorMsg is not null)", firstError + 1, StringComparison.Ordinal);
 
         Assert.True(digitalSave > 0);
         Assert.True(pointsSave > pointsSection);
-        Assert.True(digitalSave < firstSuccess);
         Assert.True(digitalSave < firstError);
-        Assert.True(pointsSave < secondSuccess);
         Assert.True(pointsSave < secondError);
-        Assert.Equal(2, source.Split("@if (successMsg is not null)", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("@if (successMsg is not null)", source);
+        Assert.Contains("await Toast.SuccessAsync($\"Guardadas", source);
+        Assert.Contains("await Toast.SuccessAsync(\"Tarjeta digital actualizada.\")", source);
         Assert.Equal(2, source.Split("@if (errorMsg is not null)", StringSplitOptions.None).Length - 1);
     }
 

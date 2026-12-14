@@ -34,7 +34,8 @@ internal sealed class GoogleWalletNotificationChannelProcessor : INotificationCh
         NotificationDelivery delivery,
         CancellationToken ct = default)
     {
-        delivery.MarkProcessing(_dt.UtcNow);
+        if (delivery.Status != NotificationDeliveryStatus.Processing)
+            delivery.MarkProcessing(_dt.UtcNow);
         var wallet = await _wallets.GetByLoyaltyCardAndProviderAsync(
             notification.LoyaltyCardId,
             DigitalWalletProvider.Google,
@@ -80,6 +81,25 @@ internal sealed class GoogleWalletNotificationChannelProcessor : INotificationCh
                 pushesAccepted: 1,
                 providerReference: "google-wallet-add-message");
             LogResult(notification, wallet, "ProviderAccepted");
+        }
+        catch (GoogleWalletTransientException ex)
+        {
+            delivery.MarkCompleted(NotificationDeliveryStatus.Failed, _dt.UtcNow,
+                pushesAttempted: 1, pushesFailed: 1,
+                providerReference: "google-wallet-add-message",
+                failureReason: $"{NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix} ({ex.Message})",
+                retryAfterUtc: ex.RetryAfterUtc);
+        }
+        catch (HttpRequestException)
+        {
+            delivery.MarkCompleted(NotificationDeliveryStatus.Failed, _dt.UtcNow,
+                pushesAttempted: 1, pushesFailed: 1,
+                providerReference: "google-wallet-add-message",
+                failureReason: NotificationDeliveryFailureReasons.TransientGoogleFailurePrefix);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

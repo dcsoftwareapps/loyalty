@@ -9,13 +9,15 @@ public sealed class FakeApnService : IApnService
     public List<(string Token, PassUpdateReason Reason)> Calls { get; } = new();
     public bool FailSends { get; set; }
     public ApnPushResult? NextResult { get; set; }
+    public Func<Task>? OnSendAsync { get; set; }
 
-    public Task<ApnPushResult> SendPassUpdateAsync(string pushToken, PassUpdateReason reason, CancellationToken ct = default)
+    public async Task<ApnPushResult> SendPassUpdateAsync(string pushToken, PassUpdateReason reason, CancellationToken ct = default)
     {
         Calls.Add((pushToken, reason));
+        if (OnSendAsync is not null) await OnSendAsync();
         if (FailSends)
-            return Task.FromResult(ApnPushResult.Transient(500, "Fake APNs failure."));
+            return ApnPushResult.Transient(500, "Fake APNs failure.");
 
-        return Task.FromResult(NextResult ?? ApnPushResult.Accepted(200));
+        return NextResult ?? ApnPushResult.Accepted(200);
     }
 }

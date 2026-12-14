@@ -19,6 +19,7 @@ internal sealed class NotificationDeliveryConfiguration : IEntityTypeConfigurati
         builder.Property(d => d.CreatedAt).HasColumnType("datetime2(3)");
         builder.Property(d => d.AttemptedAt).HasColumnType("datetime2(3)");
         builder.Property(d => d.CompletedAt).HasColumnType("datetime2(3)");
+        builder.Property(d => d.RetryAfterUtc).HasColumnType("datetime2(3)");
 
         builder.HasIndex(d => new { d.TenantId, d.LoyaltyNotificationId });
         builder.HasIndex(d => new { d.TenantId, d.Status });

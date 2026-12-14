@@ -126,7 +126,8 @@ public sealed class AdminApiAuthenticationMiddleware
             && request.Path.StartsWithSegments("/api/customers", StringComparison.OrdinalIgnoreCase));
 
     public static bool RequiresAdminApiAuthentication(HttpRequest request) =>
-        request.Path.StartsWithSegments("/api/config", StringComparison.OrdinalIgnoreCase)
+        request.Path.StartsWithSegments("/api/points/preview", StringComparison.OrdinalIgnoreCase)
+        || request.Path.StartsWithSegments("/api/config", StringComparison.OrdinalIgnoreCase)
         || request.Path.StartsWithSegments("/api/internal/stamps/google", StringComparison.OrdinalIgnoreCase)
         || request.Path.StartsWithSegments("/api/campaigns", StringComparison.OrdinalIgnoreCase)
         || request.Path.StartsWithSegments("/api/rewards", StringComparison.OrdinalIgnoreCase)

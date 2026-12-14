@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = LoyaltyCloud.Admin.Auth.GiftCardsAuthorization.Policy)]
 @rendermode InteractiveServer
 @inject LoyaltyCloud.Application.GiftCards.IGiftCardService Service
+@inject ILogger<GiftCards> Logger
 
 <PageTitle>Tarjetas de regalo · LoyaltyCloud</PageTitle>
 <header class="kb-page-header">
@@ -10,7 +11,8 @@
 </header>
 @if (error is not null)
 {
-    <div class="kb-form-error">No pudimos cargar el resumen. Inténtalo nuevamente.</div>
+    <div class="kb-form-error" role="alert">No pudimos cargar el resumen.</div>
+    <button type="button" class="kb-btn kb-btn--ghost" @onclick="LoadAsync">Reintentar</button>
 }
 else if (dashboard is null)
 {
@@ -39,6 +41,17 @@ else
 @code {
     private LoyaltyCloud.Application.GiftCards.GiftCardDashboardDto? dashboard;
     private string? error;
-    protected override async Task OnInitializedAsync(){ try { dashboard = await Service.GetDashboardAsync(); } catch { error = "load"; } }
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try { dashboard = await Service.GetDashboardAsync(); }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load the Gift Cards summary.");
+            error = "load";
+        }
+    }
     private static string Money(decimal value) => $"{value:N2}";
 }

@@ -5,6 +5,7 @@ namespace LoyaltyCloud.Domain.Repositories;
 
 public interface ICustomNotificationCampaignRepository
 {
+    Task<CustomNotificationCampaign?> GetByRequestIdAsync(string requestId, CancellationToken ct = default);
     Task<CustomNotificationCampaign?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<CustomNotificationCampaign>> ListAsync(
         CustomNotificationCampaignStatus? status,

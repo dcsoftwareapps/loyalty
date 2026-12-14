@@ -9,6 +9,7 @@
 @using LoyaltyCloud.Application.Common.Wallet
 @using LoyaltyCloud.Domain.Enums
 @inject ISender Sender
+@inject LoyaltyCloud.Admin.Services.AdminToast Toast
 @inject NavigationManager Nav
 @inject AdminDateTimeFormatter Dates
 @inject LoyaltyCloud.Application.Common.Interfaces.ITenantProgramReadService Programs
@@ -29,226 +30,92 @@ else if (detail is null)
 }
 else
 {
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px;">
+    <header class="kb-page-header">
         <div>
-            <a href="/customers" style="color: var(--kb-ink-muted);">Volver a clientes</a>
-            <h1 style="margin-top:12px;">@detail.Summary.FullName</h1>
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                @if (isPoints) { <LevelBadge Level="@detail.Summary.Level" /> }
-                <span class="@StatusBadgeClass(detail.Summary.IsActive)">@(detail.Summary.IsActive ? "Activo" : "Inactivo")</span>
-                <span class="@StatusBadgeClass(detail.Summary.WalletIssued)">Wallet @(detail.Summary.WalletIssued ? "emitida" : "no emitida")</span>
-            </div>
-            @if (!string.IsNullOrWhiteSpace(detail.Summary.Phone))
-            {
-                <p class="kb-muted" style="margin-top:12px;">
-                    <span>@detail.Summary.Phone</span>
-                </p>
-            }
+            <a href="/customers">Volver a clientes</a>
+            <h1>@detail.Summary.FullName</h1>
+            <span class="@StatusBadgeClass(detail.Summary.IsActive)">@StatusText(detail.Summary.IsActive)</span>
         </div>
-
-        @if (isPoints && !string.IsNullOrWhiteSpace(detail.Wallet.SerialNumber))
+        @if (isPoints && detail.Summary.IsActive && !string.IsNullOrWhiteSpace(detail.Wallet.SerialNumber))
         {
-            <a class="kb-btn kb-btn--primary" href="@ScanHref()">
-                Sumar puntos
-            </a>
+            <a class="kb-btn kb-btn--primary" href="@ScanHref()">Sumar puntos</a>
         }
-    </div>
+    </header>
 
-    @if (isPoints)
-    {
-    <section style="margin-bottom:32px;">
-        <h2>Estadísticas rápidas</h2>
-        <div class="kb-grid">
-            <MetricCard Label="Puntos actuales" Value="@FormatNumber(detail.Statistics.CurrentPoints)" />
-            <MetricCard Label="Puntos rolling" Value="@FormatNumber(detail.Statistics.RollingPoints)" />
-            <MetricCard Label="Puntos históricos" Value="@FormatNumber(detail.Statistics.LifetimePoints)" />
-            <MetricCard Label="Puntos canjeados" Value="@FormatNumber(detail.Statistics.PointsRedeemed)" />
-            <MetricCard Label="Total de canjes" Value="@FormatNumber(detail.Statistics.TotalRedemptions)" />
-            <MetricCard Label="Pendientes" Value="@FormatNumber(detail.Statistics.PendingRedemptions)" />
-            <MetricCard Label="Cancelados" Value="@FormatNumber(detail.Statistics.CancelledRedemptions)" />
-            <MetricCard Label="Confirmados" Value="@FormatNumber(detail.Statistics.ConfirmedRedemptions)" />
-        </div>
-    </section>
-    }
-
-    <section style="margin-bottom:32px;">
-        <h2>Información general</h2>
-        <div class="kb-card">
-            <div class="kb-detail-grid">
-                <DetailItem Label="Nombre completo" Value="@detail.Summary.FullName" />
-                <DetailItem Label="Teléfono" Value="@DisplayText(detail.Summary.Phone)" />
-                <DetailItem Label="Cumpleaños" Value="@BirthdayText()" />
-                <DetailItem Label="Fecha de registro" Value="@FormatDate(detail.Summary.CreatedAt)" />
-                <DetailItem Label="Estado" Value="@StatusText(detail.Summary.IsActive)" />
-                @if (isPoints)
-                {
-                    <DetailItem Label="Nivel actual" Value="@detail.Summary.Level" />
-                    <DetailItem Label="Fecha de nivel" Value="@FormatNullableDateTime(detail.Summary.LevelAchievedAt)" />
-                }
-                <DetailItem Label="Wallet emitida" Value="@YesNo(detail.Summary.WalletIssued)" />
-            </div>
-        </div>
-    </section>
-
-    <section style="margin-bottom:32px;">
-        <h2>Cumpleaños</h2>
-        <div class="kb-card">
-            @if (birthdaySuccess is not null)
-            {
-                <div class="kb-form-success">@birthdaySuccess</div>
-            }
-            @if (birthdayError is not null)
-            {
-                <div class="kb-form-error">@birthdayError</div>
-            }
+    <section class="kb-card kb-customer-section" aria-labelledby="customer-info-title">
+        <h2 id="customer-info-title">Información general</h2>
+        <dl class="kb-customer-info">
+            <div><dt>Teléfono</dt><dd>@DisplayText(detail.Summary.Phone)</dd></div>
+            <div><dt>Registro</dt><dd>@FormatDate(detail.Summary.CreatedAt)</dd></div>
+            <div><dt>Tarjeta digital</dt><dd>@(detail.Wallet.WalletIssued ? "Emitida" : "Sin emitir")</dd></div>
+            <div><dt>Cumpleaños</dt><dd>@BirthdayText()
+                <button type="button" class="kb-btn kb-btn--ghost kb-btn--small" @onclick="ToggleBirthdayEditor"
+                        aria-expanded="@birthdayEditing.ToString().ToLowerInvariant()" disabled="@birthdayBusy">
+                    @(birthdayEditing ? "Cancelar" : "Editar cumpleaños")
+                </button>
+            </dd></div>
+        </dl>
+        @if (birthdayEditing)
+        {
             <div class="kb-form-row kb-form-row--horizontal">
-                <div style="flex:1;min-width:120px;">
+                <div>
                     <label for="birthday-day">Día</label>
                     <select id="birthday-day" @bind="birthdayDay">
-                        @for (var day = 1; day <= 31; day++)
-                        {
-                            <option value="@day">@day</option>
-                        }
+                        @for (var day = 1; day <= 31; day++) { <option value="@day">@day</option> }
                     </select>
                 </div>
-                <div style="flex:1;min-width:140px;">
+                <div>
                     <label for="birthday-month">Mes</label>
                     <select id="birthday-month" @bind="birthdayMonth">
-                        @for (var month = 1; month <= 12; month++)
-                        {
-                            <option value="@month">@MonthName(month)</option>
-                        }
+                        @for (var month = 1; month <= 12; month++) { <option value="@month">@MonthName(month)</option> }
                     </select>
                 </div>
-                <button class="kb-btn kb-btn--primary" @onclick="SaveBirthdayAsync" disabled="@birthdayBusy">
+                <button type="button" class="kb-btn kb-btn--primary" @onclick="SaveBirthdayAsync" disabled="@birthdayBusy">
                     Guardar cumpleaños
                 </button>
             </div>
-        </div>
-    </section>
-
-    @if (isPoints)
-    {
-    <section style="margin-bottom:32px;">
-        <h2>Auditoría de saldo</h2>
-        <div class="kb-grid">
-            <MetricCard Label="Saldo disponible" Value="@FormatNumber(detail.Statistics.CurrentPoints)" />
-            <MetricCard Label="Rolling 12 meses" Value="@FormatNumber(detail.LoyaltyAudit.RollingProgress.RollingPoints)" />
-            <MetricCard Label="Lifetime Points" Value="@FormatNumber(detail.Statistics.LifetimePoints)" />
-            <MetricCard Label="Nivel actual" Value="@detail.LoyaltyAudit.RollingProgress.CurrentLevel" />
-        </div>
-    </section>
-
-    <section style="margin-bottom:32px;">
-        <h2>Próxima expiración</h2>
-        <div class="kb-card">
-            @if (detail.LoyaltyAudit.UpcomingExpiration is null)
-            {
-                <p class="kb-muted" style="margin:0;">Sin puntos próximos a expirar.</p>
-            }
-            else
-            {
-                <div class="kb-detail-grid">
-                    <DetailItem Label="Fecha" Value="@FormatDate(detail.LoyaltyAudit.UpcomingExpiration.ExpiresAt)" />
-                    <DetailItem Label="Puntos" Value="@($"{FormatNumber(detail.LoyaltyAudit.UpcomingExpiration.Points)} puntos")" />
-                </div>
-            }
-        </div>
-    </section>
-
-    <section style="margin-bottom:32px;">
-        <h2>Rolling Progress</h2>
-        <div class="kb-card">
-            <div class="kb-detail-grid">
-                <DetailItem Label="Rolling Points" Value="@FormatNumber(detail.LoyaltyAudit.RollingProgress.RollingPoints)" />
-                <DetailItem Label="Nivel actual" Value="@CurrentLevelProgressText(detail.LoyaltyAudit.RollingProgress)" />
-                <DetailItem Label="Siguiente nivel" Value="@NextLevelText(detail.LoyaltyAudit.RollingProgress)" />
-                <DetailItem Label="Umbral siguiente" Value="@NextLevelThresholdText(detail.LoyaltyAudit.RollingProgress)" />
-                <DetailItem Label="Faltan" Value="@PointsToNextText(detail.LoyaltyAudit.RollingProgress)" />
-            </div>
-        </div>
-    </section>
-    }
-
-    <section style="margin-bottom:32px;">
-        <h2>Tarjeta Loyalty / Wallet</h2>
-        @if (!detail.Wallet.WalletIssued)
-        {
-            <p class="kb-muted">Este cliente aun no tiene Wallet emitida.</p>
+            @if (birthdayError is not null) { <p class="kb-form-error" role="alert">@birthdayError</p> }
         }
-        else
+        @if (!isPoints && detail.Wallet.GoogleWalletStatus.HasValue)
         {
-            <div class="kb-card">
-                <div class="kb-detail-grid">
-                    <DetailItem Label="ID del cliente" Value="@DisplayText(detail.Wallet.SerialNumber)" />
-                    @if (isPoints) { <DetailItem Label="Puntos actuales" Value="@FormatNullableNumber(detail.Wallet.CurrentPoints)" /> }
-                    <DetailItem Label="Fecha de emisión" Value="@FormatNullableDate(detail.Wallet.IssuedAt)" />
-                    <DetailItem Label="Última actualización" Value="@FormatNullableDateTime(detail.Wallet.LastActivityAt)" />
-                    <DetailItem Label="Dispositivos Apple registrados" Value="@FormatNumber(detail.Wallet.DeviceRegistrationCount)" />
-                    <DetailItem Label="Último push Apple" Value="@FormatNullableDateTime(detail.Wallet.LastPushSentAt)" />
-                    <DetailItem Label="Objeto Google Wallet" Value="@GoogleWalletStatusText(detail.Wallet.GoogleWalletStatus)" />
-                    <DetailItem Label="Última sincronización con Google" Value="@FormatNullableDateTime(detail.Wallet.GoogleWalletLastSynchronizedAt)" />
-                </div>
-                <p class="kb-muted" style="margin-top:12px;">Google no informa cuántos dispositivos guardaron el pase ni confirma la entrega de notificaciones. El estado refleja la última sincronización registrada.</p>
-                @if (!isPoints && detail.Wallet.GoogleWalletStatus.HasValue)
-                {
-                    <button class="kb-btn kb-btn--ghost" disabled="@googleSyncBusy" @onclick="SyncGoogleWalletAsync">
-                        @(googleSyncBusy ? "Sincronizando..." : "Sincronizar Google Wallet")
-                    </button>
-                    @if (googleSyncError is not null) { <p class="kb-form-error" role="alert">@googleSyncError</p> }
-                    @if (googleSyncSuccess is not null) { <p class="kb-muted" role="status">@googleSyncSuccess</p> }
-                }
-            </div>
-        }
-    </section>
-
-    <section style="margin-bottom:32px;">
-        <h2>Notificaciones</h2>
-        @if (detail.NotificationHistory.Count == 0)
-        {
-            <p class="kb-muted">Sin notificaciones registradas.</p>
-        }
-        else
-        {
-            <table class="kb-table kb-table--compact">
-                <thead>
-                    <tr>
-                        <th>Fecha</th>
-                        <th>Tipo</th>
-                        <th>Mensaje</th>
-                        <th>Estado</th>
-                        <th>Apple Wallet</th>
-                    </tr>
-                </thead>
-                <tbody>
-                @foreach (var item in detail.NotificationHistory)
-                {
-                    <tr>
-                        <td class="kb-muted">@FormatDateTime(item.CreatedAt)</td>
-                        <td><span class="kb-badge kb-badge--muted">@item.Type</span></td>
-                        <td>
-                            <strong>@item.Title</strong>
-                            <div class="kb-muted kb-text-truncate" title="@item.Message">@item.Message</div>
-                        </td>
-                        <td><span class="@NotificationStatusBadgeClass(item.Status)">@item.Status</span></td>
-                        <td class="kb-muted">@($"{item.PushesAccepted}/{item.PushesAttempted} aceptados")</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
+            <button class="kb-btn kb-btn--ghost" disabled="@googleSyncBusy" @onclick="SyncGoogleWalletAsync">
+                @(googleSyncBusy ? "Actualizando…" : "Actualizar tarjeta digital")
+            </button>
+            @if (googleSyncError is not null) { <p class="kb-form-error" role="alert">@googleSyncError</p> }
         }
     </section>
 
     @if (isPoints)
     {
+        var progress = detail.LoyaltyAudit.RollingProgress;
+        <section class="kb-card kb-customer-section">
+            <h2>Resumen de lealtad</h2>
+            <div class="kb-customer-info">
+                <MetricCard Label="Puntos disponibles" Value="@FormatNumber(detail.Statistics.CurrentPoints)" />
+                <MetricCard Label="Puntos acumulados en 12 meses" Value="@FormatNumber(progress.RollingPoints)" />
+                <MetricCard Label="Total de canjes" Value="@FormatNumber(detail.Statistics.TotalRedemptions)" />
+            </div>
+            <h3>Nivel actual: @progress.CurrentLevel</h3>
+            @if (progress.NextLevelThreshold is > 0 && !progress.IsMaxLevel)
+            {
+                <progress aria-label="Progreso al siguiente nivel" max="@progress.NextLevelThreshold"
+                          value="@Math.Clamp(progress.RollingPoints, 0, progress.NextLevelThreshold.Value)"></progress>
+                <p>Siguiente nivel: <strong>@progress.NextLevelName</strong>. Faltan @FormatNumber(progress.PointsToNextLevel) puntos.</p>
+            }
+            @if (detail.LoyaltyAudit.UpcomingExpiration is { } expiration)
+            {
+                <p>Próxima expiración: <strong>@FormatNumber(expiration.Points) puntos</strong> el @FormatDate(expiration.ExpiresAt).</p>
+            }
+        </section>
     <section style="margin-bottom:32px;">
-        <h2>Historial de puntos</h2>
+        <h2>Historial de movimientos</h2>
         @if (detail.PointHistory.Count == 0)
         {
             <p class="kb-muted">Sin movimientos de puntos.</p>
         }
         else
         {
+            <div class="kb-table-scroll" tabindex="0" aria-label="Movimientos de puntos">
             <table class="kb-table kb-table--compact">
                 <thead>
                     <tr>
@@ -265,7 +132,7 @@ else
                 {
                     <tr>
                         <td class="kb-muted">@FormatDateTime(item.CreatedAt)</td>
-                        <td><span class="kb-badge kb-badge--muted">@item.Type</span></td>
+                        <td><span class="kb-badge kb-badge--muted">@PointTypeText(item.Type)</span></td>
                         <td>@item.Description</td>
                         <td>@CampaignText(item.CampaignName, item.AppliedMultiplier)</td>
                         <td class="kb-cell-number" style="font-weight:600;color:@PointColor(item.Points);">
@@ -276,78 +143,7 @@ else
                 }
                 </tbody>
             </table>
-        }
-    </section>
-
-    <section style="margin-bottom:32px;">
-        <h2>Lotes de puntos</h2>
-        @if (detail.LoyaltyAudit.Lots.Count == 0)
-        {
-            <p class="kb-muted">Sin lotes de puntos.</p>
-        }
-        else
-        {
-            <table class="kb-table kb-table--compact">
-                <thead>
-                    <tr>
-                        <th>Ganado</th>
-                        <th>Expira</th>
-                        <th class="kb-cell-number">Original</th>
-                        <th class="kb-cell-number">Disponible</th>
-                        <th>Estado</th>
-                    </tr>
-                </thead>
-                <tbody>
-                @foreach (var lot in detail.LoyaltyAudit.Lots)
-                {
-                    <tr>
-                        <td class="kb-muted">@FormatDate(lot.EarnedAt)</td>
-                        <td class="kb-muted">@FormatDate(lot.ExpiresAt)</td>
-                        <td class="kb-cell-number">@FormatNumber(lot.OriginalAmount)</td>
-                        <td class="kb-cell-number">@FormatNumber(lot.RemainingAmount)</td>
-                        <td><span class="@LotStatusBadgeClass(lot.Status)">@lot.Status</span></td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        }
-    </section>
-
-    <section style="margin-bottom:32px;">
-        <h2>Consumo FIFO</h2>
-        @if (detail.LoyaltyAudit.Consumptions.Count == 0)
-        {
-            <p class="kb-muted">Sin consumos FIFO registrados.</p>
-        }
-        else
-        {
-            <table class="kb-table kb-table--compact">
-                <thead>
-                    <tr>
-                        <th>Fecha</th>
-                        <th>Lote</th>
-                        <th>Motivo</th>
-                        <th>Canje</th>
-                        <th class="kb-cell-number">Consumido</th>
-                        <th class="kb-cell-number">Quedo</th>
-                        <th>Estado</th>
-                    </tr>
-                </thead>
-                <tbody>
-                @foreach (var item in detail.LoyaltyAudit.Consumptions)
-                {
-                    <tr>
-                        <td class="kb-muted">@FormatDateTime(item.ConsumedAt)</td>
-                        <td class="kb-muted">@FormatDate(item.LotExpiresAt)</td>
-                        <td><span class="kb-badge kb-badge--muted">@item.Reason</span></td>
-                        <td>@DisplayText(item.RewardName)</td>
-                        <td class="kb-cell-number">@FormatNumber(item.AmountConsumed)</td>
-                        <td class="kb-cell-number">@FormatNumber(item.RemainingAfterConsumption)</td>
-                        <td>@(item.IsReversed ? "Revertido" : "Aplicado")</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
+            </div>
         }
     </section>
 
@@ -359,11 +155,12 @@ else
         }
         else
         {
+            <div class="kb-table-scroll" tabindex="0" aria-label="Historial de canjes">
             <table class="kb-table kb-table--compact">
                 <thead>
                     <tr>
                         <th>Fecha</th>
-                        <th>Reward</th>
+                        <th>Recompensa</th>
                         <th>Estado</th>
                         <th class="kb-cell-number">Puntos utilizados</th>
                     </tr>
@@ -381,15 +178,39 @@ else
                                 <small class="kb-muted">@FormatMoney(item.MonetaryAmount.Value, item.MonetaryCurrency)</small>
                             }
                         </td>
-                        <td><span class="@RedemptionStatusBadgeClass(item.Status)">@item.Status</span></td>
+                        <td><span class="@RedemptionStatusBadgeClass(item.Status)">@RedemptionStatusText(item.Status)</span></td>
                         <td class="kb-cell-number" style="font-weight:600;">@item.PointsSpent.ToString("N0")</td>
                     </tr>
                 }
                 </tbody>
             </table>
+            </div>
         }
     </section>
     }
+
+
+    <section class="kb-card kb-customer-section">
+        <h2>Historial de mensajes</h2>
+        @if (detail.NotificationHistory.Count == 0)
+        {
+            <p class="kb-muted">Sin mensajes registrados.</p>
+        }
+        else
+        {
+            <ul class="kb-customer-messages">
+                @foreach (var item in detail.NotificationHistory)
+                {
+                    <li>
+                        <strong>@item.Title</strong>
+                        <span class="kb-muted">@FormatDateTime(item.CreatedAt)</span>
+                        <p>@item.Message</p>
+                        <span class="@NotificationStatusBadgeClass(item.Status)">@NotificationStatusText(item.Status)</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
 
     <section class="kb-card kb-danger-zone" style="margin-top:32px;">
         <h2>Eliminar cliente</h2>
@@ -434,12 +255,11 @@ else
     private CustomerDetailDto? detail;
     private bool isPoints;
     private string? errorMsg;
-    private string? birthdaySuccess;
+    private bool birthdayEditing;
     private string? birthdayError;
     private bool birthdayBusy;
     private bool googleSyncBusy;
     private string? googleSyncError;
-    private string? googleSyncSuccess;
     private string? deleteError;
     private bool deleteBusy;
     private bool deleteConfirmationVisible;
@@ -489,8 +309,6 @@ else
     private static string FormatNullableNumber(int? value) => value.HasValue ? value.Value.ToString("N0") : "No disponible";
     private string FormatDate(DateTime value) => Dates.Date(value);
     private string FormatDateTime(DateTime value) => Dates.DateTime(value);
-    private string FormatNullableDate(DateTime? value) => Dates.Date(value);
-    private string FormatNullableDateTime(DateTime? value) => Dates.DateTime(value);
 
     private async Task SyncGoogleWalletAsync()
     {
@@ -499,20 +317,19 @@ else
 
         googleSyncBusy = true;
         googleSyncError = null;
-        googleSyncSuccess = null;
         try
         {
             var path = $"/api/internal/stamps/google/{Uri.EscapeDataString(detail.Wallet.SerialNumber)}/sync";
             var result = await Api.PostAsync<GoogleStampWalletSyncResponse>(path);
             if (result.IsFailure || !result.Value.Synchronized)
             {
-                googleSyncError = result.IsFailure ? result.Error : "No se encontró un objeto Google Wallet para esta tarjeta.";
+                googleSyncError = "No se pudo actualizar la tarjeta digital. Inténtalo de nuevo.";
                 return;
             }
 
             var refreshed = await Sender.Send(new GetCustomerDetailQuery(detail.Summary.CustomerId));
             if (refreshed.IsSuccess) detail = refreshed.Value;
-            googleSyncSuccess = "Google Wallet sincronizado. La actualización visible en el teléfono puede tardar unos minutos.";
+            await Toast.SuccessAsync("Actualización de tarjeta digital procesada.");
         }
         catch (Exception)
         {
@@ -532,14 +349,6 @@ else
                 : campaignName;
     private static string PointColor(int points) => points >= 0 ? "var(--kb-sage)" : "var(--kb-blush)";
     private static string StatusText(bool isActive) => isActive ? "Activo" : "Inactivo";
-    private static string GoogleWalletStatusText(DigitalWalletStatus? status) => status switch
-    {
-        DigitalWalletStatus.Created => "Creado, pendiente de sincronización",
-        DigitalWalletStatus.Active => "Última sincronización correcta",
-        DigitalWalletStatus.Inactive => "Inactivo",
-        DigitalWalletStatus.Error => "Error de sincronización",
-        _ => "No generado"
-    };
     private static string YesNo(bool value) => value ? "Si" : "No";
     private string BirthdayText() =>
         detail?.Summary.BirthdayCaptured == true
@@ -551,13 +360,23 @@ else
             ? "/scan"
             : $"/scan?serial={Uri.EscapeDataString(detail.Wallet.SerialNumber)}";
 
+    private void ToggleBirthdayEditor()
+    {
+        birthdayEditing = !birthdayEditing;
+        birthdayError = null;
+        if (birthdayEditing && detail is not null)
+        {
+            birthdayDay = detail.Summary.BirthdayCaptured ? detail.Summary.DateOfBirth.Day : 1;
+            birthdayMonth = detail.Summary.BirthdayCaptured ? detail.Summary.DateOfBirth.Month : 1;
+        }
+    }
+
     private async Task SaveBirthdayAsync()
     {
         if (detail is null)
             return;
 
         birthdayError = null;
-        birthdaySuccess = null;
         if (birthdayDay < 1 || birthdayMonth < 1 || birthdayMonth > 12 || birthdayDay > DateTime.DaysInMonth(2000, birthdayMonth))
         {
             birthdayError = "El día no es válido para el mes seleccionado.";
@@ -579,7 +398,8 @@ else
                 return;
             }
 
-            birthdaySuccess = "Cumpleaños guardado.";
+            birthdayEditing = false;
+            await Toast.SuccessAsync("Cumpleaños guardado.");
             var refreshed = await Sender.Send(new GetCustomerDetailQuery(detail.Summary.CustomerId));
             if (refreshed.IsSuccess)
                 detail = refreshed.Value;
@@ -618,6 +438,7 @@ else
                 return;
             }
 
+            await Toast.SuccessAsync("Cliente eliminado.");
             Nav.NavigateTo("/customers");
         }
         finally
@@ -643,19 +464,6 @@ else
         _ => month.ToString()
     };
 
-    private static string ThresholdText(int threshold, int rollingPoints) =>
-        rollingPoints >= threshold ? $"{threshold:N0} ✓" : threshold.ToString("N0");
-    private static string CurrentLevelProgressText(RollingProgressDto progress) =>
-        $"{progress.CurrentLevel} ({ThresholdText(progress.CurrentLevelThreshold, progress.RollingPoints)})";
-    private static string NextLevelText(RollingProgressDto progress) =>
-        progress.IsMaxLevel ? "Máximo" : DisplayText(progress.NextLevelName);
-    private static string NextLevelThresholdText(RollingProgressDto progress) =>
-        progress.NextLevelThreshold.HasValue
-            ? ThresholdText(progress.NextLevelThreshold.Value, progress.RollingPoints)
-            : "—";
-    private static string PointsToNextText(RollingProgressDto progress) =>
-        progress.IsMaxLevel ? "—" : $"{FormatNumber(progress.PointsToNextLevel)} puntos";
-
     private static string FormatMoney(decimal amount, string? currency) =>
         $"${amount:N2} {currency ?? "MXN"}";
 
@@ -670,13 +478,36 @@ else
         _ => "kb-badge"
     };
 
-    private static string LotStatusBadgeClass(string status) => status switch
+
+    private static string PointTypeText(TransactionType type) => type switch
     {
-        "Activo" => "kb-badge kb-badge--success",
-        "Parcialmente consumido" => "kb-badge kb-badge--warning",
-        "Consumido" => "kb-badge kb-badge--muted",
-        "Expirado" => "kb-badge kb-badge--muted",
-        _ => "kb-badge"
+        TransactionType.Purchase => "Compra",
+        TransactionType.BonusWelcome => "Bono de bienvenida",
+        TransactionType.BonusBirthday => "Bono de cumpleaños",
+        TransactionType.BonusReferral => "Bono por referido",
+        TransactionType.Redemption => "Canje",
+        TransactionType.RedemptionReversal => "Reversión de canje",
+        TransactionType.Expiry or TransactionType.Expired => "Expiración",
+        _ => "Movimiento"
+    };
+
+    private static string RedemptionStatusText(RedemptionStatus status) => status switch
+    {
+        RedemptionStatus.Pending => "Pendiente",
+        RedemptionStatus.Confirmed => "Confirmado",
+        RedemptionStatus.Cancelled => "Cancelado",
+        _ => "Sin estado"
+    };
+
+    private static string NotificationStatusText(NotificationStatus status) => status switch
+    {
+        NotificationStatus.Pending => "Pendiente",
+        NotificationStatus.Processing => "Procesando",
+        NotificationStatus.Delivered => "Aceptado por Wallet",
+        NotificationStatus.PartiallyDelivered => "Aceptado parcialmente",
+        NotificationStatus.Failed => "No procesado",
+        NotificationStatus.Cancelled => "Cancelado",
+        _ => "Sin estado"
     };
 
     private static string NotificationStatusBadgeClass(NotificationStatus status) => status switch

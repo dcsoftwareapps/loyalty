@@ -1,10 +1,14 @@
+extern alias ApiApp;
+
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Application.Provisioning;
 using LoyaltyCloud.Common.Constants;
+using LoyaltyCloud.Common.Services;
 using LoyaltyCloud.Domain.Entities;
 using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Persistence;
 using LoyaltyCloud.Infrastructure.Persistence.Seed;
+using LoyaltyCloud.Infrastructure.Configuration;
 using LoyaltyCloud.Infrastructure.Services.GoogleWallet;
 using LoyaltyCloud.Tests.Integration.Fakes;
 using Microsoft.AspNetCore.Hosting;
@@ -15,6 +19,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.FileProviders;
 
 namespace LoyaltyCloud.Tests.Integration;
 
@@ -24,17 +30,26 @@ namespace LoyaltyCloud.Tests.Integration;
 /// class que la use vía IClassFixture comparte la misma DB; clases distintas
 /// están aisladas.
 /// </summary>
-public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
+public sealed class CustomWebApplicationFactory : WebApplicationFactory<ApiApp::Program>
 {
     private readonly string _dbName = "KBeautyTests-" + Guid.NewGuid().ToString("N");
+    private readonly string? _consentPolicyEnvironment;
+    private readonly bool _enableStagingConsentBypass;
+    private readonly IDateTimeProvider? _clock;
 
     /// <summary>Fakes accesibles para que los tests verifiquen las llamadas.</summary>
     public FakeApnService Apn { get; } = new();
     public FakeStorageService Storage { get; } = new();
     public FakeGoogleWalletClient GoogleWallet { get; } = new();
 
-    public CustomWebApplicationFactory()
+    public CustomWebApplicationFactory() : this(null, false) { }
+
+    internal CustomWebApplicationFactory(string? consentPolicyEnvironment,
+        bool enableStagingConsentBypass, IDateTimeProvider? clock = null)
     {
+        _consentPolicyEnvironment = consentPolicyEnvironment;
+        _enableStagingConsentBypass = enableStagingConsentBypass;
+        _clock = clock;
         Environment.SetEnvironmentVariable("Wallet__UseRealPassSigning", "false");
         Environment.SetEnvironmentVariable("Wallet__UseRealApns", "false");
     }
@@ -67,12 +82,23 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 ["GoogleWallet:IssuerName"] = "KBeauty MX",
                 ["GoogleWallet:LogoUri"] = "https://api.loyaltycloud.test/assets/google-wallet-logo.png",
                 ["GoogleWallet:ServiceAccountJson"] = "{}",
-                ["GoogleWallet:SaveUrlBase"] = "https://pay.google.com/gp/v/save"
+                ["GoogleWallet:SaveUrlBase"] = "https://pay.google.com/gp/v/save",
+                [StagingMarketingConsentPolicy.Setting] = _enableStagingConsentBypass.ToString()
             });
         });
 
         builder.ConfigureTestServices(services =>
         {
+            if (_clock is not null)
+            {
+                services.RemoveAll<IDateTimeProvider>();
+                services.AddSingleton<IDateTimeProvider>(_clock);
+            }
+            if (_consentPolicyEnvironment is not null)
+            {
+                services.RemoveAll<IHostEnvironment>();
+                services.AddSingleton<IHostEnvironment>(new ConsentPolicyTestEnvironment(_consentPolicyEnvironment));
+            }
             // Reemplazar DbContext por InMemory.
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<AppDbContext>>();
@@ -93,6 +119,14 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<IGoogleWalletClient>(GoogleWallet);
             services.AddSingleton<IGoogleWalletCredentialsProvider, FakeGoogleWalletCredentialsProvider>();
         });
+    }
+
+    private sealed class ConsentPolicyTestEnvironment(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "LoyaltyCloud.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     /// <summary>Crea el schema (aplica HasData seed) — llamar una vez por test class.</summary>

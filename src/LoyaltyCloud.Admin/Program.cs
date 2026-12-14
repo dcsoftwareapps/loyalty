@@ -6,6 +6,7 @@ using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Infrastructure;
 using LoyaltyCloud.Infrastructure.KeyVault;
 using LoyaltyCloud.Infrastructure.Persistence;
+using LoyaltyCloud.Infrastructure.Services;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -31,6 +32,7 @@ builder.Services.AddScoped<IStampWalletRefreshService, AdminStampWalletRefreshSe
 builder.Services.AddScoped<AdminCurrentUserService>();
 builder.Services.AddScoped<LoyaltyCloud.Common.Services.ICurrentUserService>(services => services.GetRequiredService<AdminCurrentUserService>());
 builder.Services.AddScoped<AdminTenantContextInitializer>();
+builder.Services.AddScoped<RegistrationQrCodeGenerator>();
 builder.Services.AddScoped<CircuitHandler, AdminTenantCircuitHandler>();
 builder.Services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AdminTenantContextBehavior<,>));
 
@@ -45,6 +47,7 @@ builder.Services.AddHttpClient("LoyaltyCloudApi", client =>
 builder.Services.AddScoped<AdminApiPointsClient>();
 builder.Services.AddScoped<AdminApiClient>();
 builder.Services.AddSingleton<AdminDateTimeFormatter>();
+builder.Services.AddScoped<AdminToast>();
 
 // Blazor Web App con Interactive Server.
 builder.Services.AddRazorComponents()
@@ -177,7 +180,11 @@ if (app.Environment.IsDevelopment())
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseExceptionHandler(errorApp => errorApp.Run(context =>
+        Results.Problem(
+            statusCode: StatusCodes.Status500InternalServerError,
+            title: "No fue posible procesar la solicitud.")
+        .ExecuteAsync(context)));
     app.UseHsts();
     app.UseHttpsRedirection();
 }

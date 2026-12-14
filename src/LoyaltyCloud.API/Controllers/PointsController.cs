@@ -14,6 +14,14 @@ public sealed class PointsController : ControllerBase
 
     public PointsController(ISender sender) => _sender = sender;
 
+    [HttpPost("preview")]
+    public async Task<IActionResult> Preview(AddPointsRequest body, CancellationToken ct)
+    {
+        var result = await _sender.Send(new PreviewPurchasePointsQuery(body.SerialNumber, body.PurchaseAmount), ct);
+        return result.IsSuccess ? Ok(result.Value)
+            : BadRequest(new ProblemDetails { Title = "Vista previa", Detail = result.Error });
+    }
+
     /// <summary>POST /api/points — acredita puntos a una tarjeta.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(AddPointsResponse), StatusCodes.Status200OK)]

@@ -32,10 +32,10 @@ internal sealed class PointsProgramBehavior<TRequest, TResponse>(ITenantProgramR
 {
     internal const string Error = "Esta operacion solo esta disponible para programas de Puntos.";
 
-    // Explicit write operations only; shared identity, auth, branding and Gift Cards are unaffected.
+    // Points-specific operations; shared identity, auth, branding and Gift Cards are unaffected.
     private static readonly bool RequiresPoints = new HashSet<Type>
     {
-        typeof(AddPointsCommand), typeof(ExpirePointsCommand), typeof(RedeemRewardCommand),
+        typeof(AddPointsCommand), typeof(PreviewPurchasePointsQuery), typeof(ExpirePointsCommand), typeof(RedeemRewardCommand),
         typeof(RedeemMonetaryDiscountCommand), typeof(ConfirmRedemptionCommand), typeof(CancelRedemptionCommand),
         typeof(RecalculateLevelsCommand), typeof(UpdateTenantLoyaltyLevelsCommand), typeof(UpdateProgramConfigCommand),
         typeof(CreateRewardCommand), typeof(UpdateRewardCommand), typeof(ActivateRewardCommand), typeof(DeactivateRewardCommand),

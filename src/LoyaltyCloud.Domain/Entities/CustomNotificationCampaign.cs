@@ -14,6 +14,10 @@ public class CustomNotificationCampaign : Entity, ITenantOwned
     public string AudienceType { get; private set; } = AudienceAllWalletUsers;
     public int? MinimumPoints { get; private set; }
     public int? PointsExpiringDaysAhead { get; private set; }
+    public string? TargetingJson { get; private set; }
+    public string? AudienceSummaryJson { get; private set; }
+    public string? CreatedByOperatorId { get; private set; }
+    public string? RequestId { get; private set; }
     public DateTime? ScheduledAtUtc { get; private set; }
     public DateTime DisplayUntilUtc { get; private set; }
     public CustomNotificationCampaignStatus Status { get; private set; }
@@ -41,7 +45,10 @@ public class CustomNotificationCampaign : Entity, ITenantOwned
         int? pointsExpiringDaysAhead,
         DateTime? scheduledAtUtc,
         DateTime displayUntilUtc,
-        DateTime createdAtUtc) : base(id)
+        DateTime createdAtUtc,
+        string? targetingJson = null,
+        string? createdByOperatorId = null,
+        string? requestId = null) : base(id)
     {
         if (tenantId == Guid.Empty)
             throw new ArgumentException("TenantId requerido.", nameof(tenantId));
@@ -59,6 +66,9 @@ public class CustomNotificationCampaign : Entity, ITenantOwned
         AudienceType = NormalizeAudienceType(audienceType);
         MinimumPoints = minimumPoints;
         PointsExpiringDaysAhead = pointsExpiringDaysAhead;
+        TargetingJson = string.IsNullOrWhiteSpace(targetingJson) ? null : targetingJson;
+        CreatedByOperatorId = string.IsNullOrWhiteSpace(createdByOperatorId) ? null : createdByOperatorId.Trim();
+        RequestId = string.IsNullOrWhiteSpace(requestId) ? null : requestId.Trim();
         ScheduledAtUtc = scheduledAtUtc;
         DisplayUntilUtc = displayUntilUtc;
         Status = scheduledAtUtc.HasValue && scheduledAtUtc.Value > createdAtUtc
@@ -76,6 +86,13 @@ public class CustomNotificationCampaign : Entity, ITenantOwned
         StartedAt ??= nowUtc;
         IntendedRecipients = intendedRecipients;
         FailureReason = null;
+    }
+
+    public void SetAudienceSummary(string summaryJson)
+    {
+        if (!IsTargetedAudience(AudienceType) || string.IsNullOrWhiteSpace(summaryJson))
+            throw new ArgumentException("El resumen requiere una audiencia dirigida válida.", nameof(summaryJson));
+        AudienceSummaryJson = summaryJson;
     }
 
     public void MarkCompleted(DateTime nowUtc, int created, int succeeded, int failed, string? failureReason = null)
@@ -165,6 +182,12 @@ public class CustomNotificationCampaign : Entity, ITenantOwned
     public const string AudienceAllWalletUsers = "AllWalletUsers";
     public const string AudienceMinimumPoints = "MinimumPoints";
     public const string AudiencePointsExpiring = "PointsExpiring";
+    public const string AudienceSelectedCustomers = "SelectedCustomers";
+    public const string AudienceFilteredCustomers = "FilteredCustomers";
+
+    public static bool IsTargetedAudience(string? value) =>
+        string.Equals(value, AudienceSelectedCustomers, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(value, AudienceFilteredCustomers, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsAllWalletUsersAudience(string? value) =>
         string.Equals(value, AudienceAllWalletUsers, StringComparison.OrdinalIgnoreCase);

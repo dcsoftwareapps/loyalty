@@ -42,6 +42,7 @@ public sealed class RegisterCustomerHandler
     private readonly IDateTimeProvider _dt;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _uow;
+    private readonly IMarketingConsentWriter _marketingConsent;
     private readonly ILogger<RegisterCustomerHandler> _logger;
 
     public RegisterCustomerHandler(
@@ -60,7 +61,8 @@ public sealed class RegisterCustomerHandler
         IUnitOfWork uow,
         ILogger<RegisterCustomerHandler> logger,
         ITenantProgramReadService programs,
-        IStampProgramService stamps)
+        IStampProgramService stamps,
+        IMarketingConsentWriter marketingConsent)
     {
         _customers = customers;
         _cards = cards;
@@ -78,6 +80,7 @@ public sealed class RegisterCustomerHandler
         _logger = logger;
         _programs = programs;
         _stamps = stamps;
+        _marketingConsent = marketingConsent;
     }
 
     /// <inheritdoc />
@@ -147,6 +150,8 @@ public sealed class RegisterCustomerHandler
 
         await _customers.AddAsync(customer, ct);
         await _cards.AddAsync(card, ct);
+        if (command.MarketingConsentOptIn)
+            await _marketingConsent.RecordAsync(customerId, true, "public-join", ct);
         if (stampProgram is not null) _stamps.AddInitialCycle(card, stampProgram, now);
 
         // 4. Snapshot de config y bono de bienvenida

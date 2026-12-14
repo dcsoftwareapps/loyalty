@@ -67,6 +67,7 @@ public static class DependencyInjection
 
     private static void AddOptions(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddSingleton<IPromotionalNotificationPolicy, PromotionalNotificationPolicy>();
         services.Configure<ApplePassOptions>(configuration.GetSection(ApplePassOptions.SectionName));
         services.Configure<AzureStorageOptions>(configuration.GetSection(AzureStorageOptions.SectionName));
         services.Configure<WalletOptions>(configuration.GetSection(WalletOptions.SectionName));
@@ -151,6 +152,9 @@ public static class DependencyInjection
         services.AddScoped<IBirthdayBenefitNotificationReadService, BirthdayBenefitNotificationReadService>();
         services.AddScoped<IPointCampaignNotificationReadService, PointCampaignNotificationReadService>();
         services.AddScoped<ICustomNotificationAudienceReadService, CustomNotificationAudienceReadService>();
+        services.AddScoped<IMarketingConsentWriter, MarketingConsentWriter>();
+        services.AddScoped<ICustomCampaignSnapshotWriter, CustomCampaignSnapshotWriter>();
+        services.AddScoped<ICustomCampaignHistoryReadService, CustomCampaignHistoryReadService>();
         services.AddScoped<ILoyaltyNotificationService, LoyaltyNotificationService>();
         services.AddScoped<IAppleWalletPassRefreshService, AppleWalletPassRefreshService>();
         services.AddScoped<IStampWalletRefreshService, StampWalletRefreshService>();

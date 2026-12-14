@@ -8,4 +8,5 @@ public sealed record PreviewCustomNotificationAudienceQuery(
     string AudienceType,
     int? MinimumPoints,
     int? PointsExpiringDaysAhead,
-    int SampleSize = 25) : IRequest<Result<CustomNotificationAudiencePreviewDto>>;
+    int SampleSize = 25,
+    TargetedAudienceCriteria? Targeting = null) : IRequest<Result<CustomNotificationAudiencePreviewDto>>;

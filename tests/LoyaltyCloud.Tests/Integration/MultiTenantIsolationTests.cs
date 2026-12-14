@@ -461,7 +461,8 @@ public sealed class MultiTenantIsolationTests
 
         Assert.Contains("Nivel actual", source);
         Assert.Contains("Siguiente nivel", source);
-        Assert.Contains("Umbral siguiente", source);
+        Assert.Contains("progress.NextLevelThreshold", source);
+        Assert.Contains("progress.NextLevelName", source);
         Assert.DoesNotContain("Label=\"Glow\"", source);
         Assert.DoesNotContain("Label=\"Radiance\"", source);
         Assert.DoesNotContain("GlowThreshold", source);
@@ -918,7 +919,10 @@ public sealed class MultiTenantIsolationTests
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddApplication();
-            services.AddInfrastructure(configuration, new TestHostEnvironment());
+            var hostEnvironment = new TestHostEnvironment();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddSingleton<IHostEnvironment>(hostEnvironment);
+            services.AddInfrastructure(configuration, hostEnvironment);
 
             var provider = services.BuildServiceProvider(validateScopes: true);
             var env = new MultiTenantTestEnvironment(provider, connectionString);

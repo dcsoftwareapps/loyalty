@@ -1,11 +1,37 @@
 # LoyaltyCloud Staging Infrastructure
 
+> Framework phase, 2026-12-01: source now targets .NET 10 LTS, with validation
+> pending.
+> Runtime defaults and detection below still target .NET 9 and are historical;
+> they must be revised before deploying migrated binaries. See
+> [../docs/NET10_MIGRATION.md](../docs/NET10_MIGRATION.md).
+>
+> Phase 3 Bicep lives at [staging/main.bicep](staging/main.bicep). See
+> [STAGING_SETUP.md](../docs/STAGING_SETUP.md#phase-3--bicep-definition) for the
+> approved disposable STG design, parameters and provisioning gates. The runbook
+> and infrastructure templates outside `staging/` are historical.
+
+## External credentials: offline foundation
+
+See [STAGING_SECRET_INPUT.md](../docs/STAGING_SECRET_INPUT.md). New
+`validate-stg-secret-input.ps1 -Path <external-profile>` performs offline validation
+only. `stg-secret-input.ps1` is the reusable reader (its returned Secrets dictionary
+must never be logged). Windows PowerShell 7.4+/DPAPI; inputs must remain outside
+the repository with restricted NTFS ACLs. No additional modules or Azure resources.
+Real Apple/Google Wallet are required; do not call the historical Production-copy
+script. Existing configure-stg-secrets.ps1 needs uploader hardening before automatic
+reuse. The real Wallet inputs passed the local preflight. Bicep passed local
+compilation. Provisioning, seed and runtime validation remain pending.
+
 This folder contains the operational scripts for creating a fully isolated
 LoyaltyCloud STAGING environment with PowerShell + Azure CLI.
 
-The Bicep files in this folder are experimental and are not the active path for
-RC1/UAT staging creation. Do not deploy the Bicep templates unless a separate
-infrastructure review explicitly approves that path.
+The historical Bicep entry point is `infra/main.bicep`. The phase 3 entry point
+is `infra/staging/main.bicep`.
+
+Phase 5 lifecycle scripts are documented in
+[STAGING_SETUP.md](../docs/STAGING_SETUP.md#phase-5--stg-lifecycle-scripts).
+The legacy commands below remain available for historical deployments.
 
 ## Production Reference
 

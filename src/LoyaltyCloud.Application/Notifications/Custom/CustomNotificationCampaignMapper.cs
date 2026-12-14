@@ -25,5 +25,12 @@ internal static class CustomNotificationCampaignMapper
             campaign.NotificationsCreated,
             campaign.NotificationsSucceeded,
             campaign.NotificationsFailed,
-            campaign.FailureReason);
+            campaign.FailureReason,
+            string.IsNullOrWhiteSpace(campaign.TargetingJson)
+                ? null
+                : System.Text.Json.JsonSerializer.Deserialize<TargetedAudienceCriteria>(campaign.TargetingJson),
+            campaign.CreatedByOperatorId,
+            string.IsNullOrWhiteSpace(campaign.AudienceSummaryJson)
+                ? null
+                : System.Text.Json.JsonSerializer.Deserialize<CustomCampaignAudienceSummaryDto>(campaign.AudienceSummaryJson));
 }

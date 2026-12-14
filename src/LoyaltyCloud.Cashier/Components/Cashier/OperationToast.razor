@@ -1,0 +1,58 @@
+@implements IDisposable
+
+<div class="operation-toast-region" role="status" aria-atomic="true">
+    @if (message is not null)
+    {
+        <div class="operation-toast">
+            <span aria-hidden="true">✓</span>
+            <span>@message</span>
+        </div>
+    }
+</div>
+
+@code {
+    private string? message;
+    private CancellationTokenSource? dismissal;
+
+    public void Show(string text)
+    {
+        Dismiss();
+        message = text;
+        dismissal = new CancellationTokenSource();
+        _ = DismissAfterAsync(dismissal.Token);
+        StateHasChanged();
+    }
+
+    public void Dismiss()
+    {
+        CancelTimer();
+        if (message is null) return;
+
+        message = null;
+        StateHasChanged();
+    }
+
+    private async Task DismissAfterAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(6.5), token);
+            await InvokeAsync(() =>
+            {
+                if (!token.IsCancellationRequested) Dismiss();
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void CancelTimer()
+    {
+        dismissal?.Cancel();
+        dismissal?.Dispose();
+        dismissal = null;
+    }
+
+    public void Dispose() => CancelTimer();
+}

@@ -12,7 +12,7 @@ internal sealed class LoyaltyNotificationConfiguration : IEntityTypeConfiguratio
         builder.HasKey(n => n.Id);
 
         builder.Property(n => n.Type).HasConversion<string>().HasMaxLength(50).IsRequired();
-        builder.Property(n => n.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
+        builder.Property(n => n.Status).IsConcurrencyToken().HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(n => n.Title).HasMaxLength(200).IsRequired();
         builder.Property(n => n.Message).HasMaxLength(1000).IsRequired();
         builder.Property(n => n.ShortMessage).HasMaxLength(40);
@@ -24,7 +24,7 @@ internal sealed class LoyaltyNotificationConfiguration : IEntityTypeConfiguratio
 
         builder.Property(n => n.CreatedAt).HasColumnType("datetime2(3)");
         builder.Property(n => n.ScheduledAtUtc).HasColumnType("datetime2(3)");
-        builder.Property(n => n.ProcessingStartedAt).HasColumnType("datetime2(3)");
+        builder.Property(n => n.ProcessingStartedAt).IsConcurrencyToken().HasColumnType("datetime2(3)");
         builder.Property(n => n.ProcessedAt).HasColumnType("datetime2(3)");
         builder.Property(n => n.CancelledAt).HasColumnType("datetime2(3)");
         builder.Property(n => n.DisplayUntilUtc).HasColumnType("datetime2(3)");

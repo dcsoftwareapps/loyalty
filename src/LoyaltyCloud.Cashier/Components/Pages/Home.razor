@@ -15,7 +15,7 @@
 
 <PageTitle>LoyaltyCloud Caja</PageTitle>
 
-<main class="cashier-shell @(!restoring && session is not null ? "cashier-shell--authenticated" : null)">
+<main class="cashier-shell @(OperatingSystem.IsAndroid() ? "cashier-shell--native-insets" : null) @(!restoring && session is not null ? "cashier-shell--authenticated" : null)">
     @if (restoring)
     {
         <section class="cashier-card cashier-card--center">
@@ -86,7 +86,7 @@
                     <p class="eyebrow">LoyaltyCloud Caja</p>
                     <h1>@(giftMode ? "Tarjeta de regalo" : IsStamps ? "Sellos" : "Puntos")</h1>
                 </div>
-                <button type="button" class="link-button" @onclick="LogoutAsync" disabled="@(busy || giftBusy)">
+                <button type="button" class="link-button" @onclick="RequestLogout" disabled="@(busy || giftBusy || showLogoutConfirmation)">
                     Salir
                 </button>
             </div>
@@ -97,12 +97,12 @@
             </div>
 
             <div hidden="@(!giftMode)">
-                <GiftCardPanel @key="@(session.SessionId + session.TenantSlug + session.UserId + session.ProgramType)" Session="session" BusyChanged="GiftBusyChanged" PendingChanged="GiftPendingChanged" />
+                <GiftCardPanel @key="@(session.SessionId + session.TenantSlug + session.UserId + session.ProgramType)" Session="session" BusyChanged="GiftBusyChanged" PendingChanged="GiftPendingChanged" Succeeded="ShowOperationSuccess" />
             </div>
             @if (IsStamps && stampFlow is not null)
             {
                 <div hidden="@giftMode" data-cashier-surface="stamps">
-                    <LoyaltyCloud.Shared.StampCashierPanel Flow="stampFlow" Scan="ScanStampAsync" ParseSerial="CashierQrPayloadParser.ExtractCustomerSerial" Mobile="true" LockedChanged="StampLockedChanged" />
+                    <LoyaltyCloud.Shared.StampCashierPanel Flow="stampFlow" Scan="ScanStampAsync" ParseSerial="CashierQrPayloadParser.ExtractCustomerSerial" Mobile="true" LockedChanged="StampLockedChanged" Succeeded="ShowOperationSuccess" />
                 </div>
             }
             @if (!giftMode && !IsStamps)
@@ -111,9 +111,9 @@
                 {
                     <div class="alert alert-error">@errorMessage</div>
                 }
-                @if (!string.IsNullOrWhiteSpace(successMessage))
+                @if (!string.IsNullOrWhiteSpace(pendingNotice))
                 {
-                    <div class="alert alert-success">@successMessage</div>
+                    <div class="alert" role="status">@pendingNotice</div>
                 }
 
                 @if (customer is null)
@@ -160,20 +160,22 @@
                         </div>
                     </section>
 
-                    <section class="cashier-actions" aria-label="Operación">
+                    <div class="segmented segmented--compact" role="group" aria-label="Operación de puntos">
                         <button type="button"
-                                class="primary-button"
+                                class="segment @(pointsOperation == PointsOperation.AddPoints ? "active" : null)"
+                                aria-pressed="@((pointsOperation == PointsOperation.AddPoints).ToString().ToLowerInvariant())"
                                 @onclick="ShowAddPoints"
                                 disabled="@(busy || HasRedemptionPending)">
                             Sumar puntos
                         </button>
                         <button type="button"
-                                class="secondary-button"
+                                class="segment @(pointsOperation == PointsOperation.RedeemReward ? "active" : null)"
+                                aria-pressed="@((pointsOperation == PointsOperation.RedeemReward).ToString().ToLowerInvariant())"
                                 @onclick="ShowRedemptionsAsync"
                                 disabled="@busy">
                             Canjear recompensa
                         </button>
-                    </section>
+                    </div>
 
                     @if (pointsOperation == PointsOperation.AddPoints)
                     {
@@ -399,9 +401,40 @@
             }
         </section>
     }
+    <OperationToast @ref="operationToast" />
 </main>
 
+@if (showLogoutConfirmation && session is not null)
+{
+    <div class="cashier-logout-confirm" role="dialog" aria-modal="true" aria-label="Cerrar sesión" @onkeydown="HandleLogoutKeyDown">
+        <ConfirmModal Show="true" Title="Cerrar sesión" Message="¿Estás seguro de que quieres salir?"
+                      CancelText="Cancelar" ConfirmText="Salir"
+                      OnCancel="CancelLogout" OnConfirm="ConfirmLogoutAsync" />
+    </div>
+}
+
 @code {
+    private bool showLogoutConfirmation;
+
+    private void RequestLogout()
+    {
+        if (!busy && !giftBusy && session is not null) showLogoutConfirmation = true;
+    }
+
+    private void CancelLogout() => showLogoutConfirmation = false;
+
+    private void HandleLogoutKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") CancelLogout();
+    }
+
+    private async Task ConfirmLogoutAsync()
+    {
+        if (!showLogoutConfirmation) return;
+        showLogoutConfirmation = false;
+        await LogoutAsync();
+    }
+
     private async Task OpenPrivacyPolicyAsync()
     {
         try
@@ -466,7 +499,9 @@
         if (value && !StampPending) giftMode = true;
     }
     private string? errorMessage;
-    private string? successMessage;
+    private string? pendingNotice;
+    private OperationToast? operationToast;
+    private void ShowOperationSuccess(string message) => operationToast?.Show(message);
 
     private bool IsLoginDisabled =>
         busy
@@ -527,7 +562,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         try
         {
             var result = await Api.LoginAsync(login.TenantSlug, login.Username, login.Password, rememberMe: rememberMe);
@@ -551,6 +586,7 @@
 
     private async Task LogoutAsync()
     {
+        operationToast?.Dismiss();
         await Sessions.LogoutAsync();
         session = null;
         ClearCustomer();
@@ -564,7 +600,7 @@
             return;
 
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         busy = true;
         QrScanResult result;
         try { result = await Scanner.ScanAsync(); }
@@ -603,7 +639,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         try
         {
             var result = await Customers.GetCustomerAsync(serial);
@@ -633,7 +669,7 @@
         var serial = customer.SerialNumber;
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         try
         {
             var addResult = await Customers.AddPointsAsync(serial, points.PurchaseAmount.GetValueOrDefault());
@@ -656,7 +692,7 @@
             }
 
             customer = refresh.Value;
-            successMessage = $"Se agregaron {addResult.Value.PointsAdded:N0} puntos.";
+            ShowOperationSuccess($"Se agregaron {addResult.Value.PointsAdded:N0} puntos.");
             await ReloadCatalogIfVisibleAsync(serial);
         }
         finally
@@ -673,7 +709,7 @@
         pointsOperation = PointsOperation.AddPoints;
         ClearRedemptionSelection();
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
     }
 
     private async Task ShowRedemptionsAsync()
@@ -684,7 +720,7 @@
         pointsOperation = PointsOperation.RedeemReward;
         ClearRedemptionSelection();
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
 
         if (catalog is null)
             await LoadCatalogAsync(customer.SerialNumber);
@@ -720,7 +756,7 @@
         selectedReward = reward;
         monetaryPreview = null;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
     }
 
     private void CancelRewardSelection()
@@ -760,7 +796,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         try
         {
             var result = await Redemptions.PreviewMonetaryAsync(customer.SerialNumber, pointsToRedeem);
@@ -787,7 +823,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         var serial = customer.SerialNumber;
         try
         {
@@ -805,7 +841,7 @@
             pendingMonetaryOperation ??= await MonetaryRedemptions.LoadAsync();
             monetaryPreview = null;
             monetaryPointsInput = string.Empty;
-            successMessage = "Descuento iniciado. Confirma la entrega o cancela para restaurar puntos.";
+            pendingNotice = "Descuento iniciado. Confirma la entrega o cancela para restaurar puntos.";
             await RefreshCustomerAndCatalogAsync(serial);
         }
         finally
@@ -821,7 +857,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         var serial = customer.SerialNumber;
         try
         {
@@ -838,7 +874,7 @@
             pendingRedemption = result.Value;
             pendingRewardOperation ??= await RewardRedemptions.LoadAsync();
             selectedReward = null;
-            successMessage = "Canje iniciado. Confirma la entrega o cancela para restaurar puntos.";
+            pendingNotice = "Canje iniciado. Confirma la entrega o cancela para restaurar puntos.";
             await RefreshCustomerAndCatalogAsync(serial);
         }
         finally
@@ -854,7 +890,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         var serial = customer.SerialNumber;
         try
         {
@@ -870,7 +906,7 @@
 
             pendingRedemption = result.Value;
             pendingRewardOperation ??= await RewardRedemptions.LoadAsync();
-            successMessage = "Canje iniciado. Confirma la entrega o cancela para restaurar puntos.";
+            pendingNotice = "Canje iniciado. Confirma la entrega o cancela para restaurar puntos.";
             await RefreshCustomerAndCatalogAsync(serial);
         }
         finally
@@ -886,7 +922,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         var serial = customer.SerialNumber;
         try
         {
@@ -902,7 +938,7 @@
 
             pendingRedemption = result.Value;
             pendingMonetaryOperation ??= await MonetaryRedemptions.LoadAsync();
-            successMessage = "Descuento iniciado. Confirma la entrega o cancela para restaurar puntos.";
+            pendingNotice = "Descuento iniciado. Confirma la entrega o cancela para restaurar puntos.";
             await RefreshCustomerAndCatalogAsync(serial);
         }
         finally
@@ -918,7 +954,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         var serial = customer.SerialNumber;
         var rewardName = pendingRedemption.RewardName;
         try
@@ -933,7 +969,7 @@
             }
 
             await ClearPendingRedemptionAsync();
-            successMessage = $"Canje confirmado: {rewardName}.";
+            ShowOperationSuccess($"Canje confirmado: {rewardName}.");
             await RefreshCustomerAndCatalogAsync(serial);
         }
         finally
@@ -949,7 +985,7 @@
 
         busy = true;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         var serial = customer.SerialNumber;
         try
         {
@@ -963,7 +999,7 @@
             }
 
             await ClearPendingRedemptionAsync();
-            successMessage = $"Canje cancelado. Se restauraron {result.Value.PointsRestored:N0} puntos.";
+            ShowOperationSuccess($"Canje cancelado. Se restauraron {result.Value.PointsRestored:N0} puntos.");
             await RefreshCustomerAndCatalogAsync(serial);
         }
         finally
@@ -994,7 +1030,7 @@
         lookup.SerialNumber = string.Empty;
         points.PurchaseAmount = null;
         errorMessage = null;
-        successMessage = null;
+        pendingNotice = null;
         ClearRedemptionState();
     }
 
@@ -1060,7 +1096,7 @@
         else if (result.Unauthorized)
             session = null;
 
-        successMessage = pendingRedemption is null
+        pendingNotice = pendingRedemption is null
             ? "Hay un canje pendiente por resolver. Reintenta antes de iniciar otro."
             : "Hay un canje pendiente. Confirma la entrega o cancela para restaurar puntos.";
     }

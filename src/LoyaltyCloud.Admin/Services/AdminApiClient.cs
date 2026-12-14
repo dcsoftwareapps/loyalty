@@ -70,7 +70,8 @@ public sealed class AdminApiClient
             return Result.Fail<TResponse>(request.Error);
 
         var client = _httpClientFactory.CreateClient("LoyaltyCloudApi");
-        using var response = await client.SendAsync(request.Value, ct);
+        using var message = request.Value;
+        using var response = await client.SendAsync(message, ct);
         if (response.IsSuccessStatusCode)
         {
             var value = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct);

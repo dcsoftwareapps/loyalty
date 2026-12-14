@@ -1,6 +1,51 @@
 # LoyaltyCloud - AI Context
 
-Last updated: 2026-10-01
+Last updated: 2026-12-01
+
+## .NET 10 migration — implementation, validation pending
+
+Latest developer-confirmed status supersedes historical blockers below: all backend
+projects compile in Release and Cashier Android compiles in Debug. Framework changes
+were committed/pushed to feature/dotnet10-upgrade (developer report; no agent Git).
+Automated tests/runtime validation remain pending; PR follows reconstructed STG QA.
+Previous STG was deleted. Real Apple AND Google Wallet are required, no simulation.
+External credentials must come from outside the repo; no automatic Production copy
+or permanent Azure credential-retention resource. New offline DPAPI input adapter:
+[STAGING_SECRET_INPUT.md](STAGING_SECRET_INPUT.md). It is implemented but NOT run;
+resource provisioning, secure uploader integration and demo seeding remain future work.
+
+Server, shared libraries, Tools and Tests now target .NET 10 LTS; EF Core and
+framework-related packages are aligned to 10.0.15. Cashier's existing .NET 10
+platform/publication configuration is unchanged. SDK selection and a local
+dotnet-ef 10.0.15 manifest are included. Developer confirmed restore success,
+Azure.Identity conflict resolution, clean NuGet.org audit for the ImageSharp 3.2.0
+graph, and Common/Domain/Application builds. Infrastructure failed on 3.2.0 build-time
+license enforcement, blocking API/Admin. By explicit scope decision ONLY ImageSharp
+is reverted to 3.1.11; all six known security warnings are intentionally reintroduced.
+Azure.Identity 1.17.1 and the three redundant Extensions removals remain, as do all
+other migration changes. No agent restore/build/test/migration/deploy was executed.
+
+After ImageSharp rollback, developer confirmed successful Release builds of
+Common, Domain, Application, Infrastructure, API and Tools. Admin failed RZ1015
+at Scan.razor:16. The attempted @_ correction also failed (RZ1015/CS0103), contrary
+to the previous explanation. The property is now named DashboardReadService;
+inspection found no _ use sites to update. Service type, registration and Scoped
+lifetime remain unchanged. The developer has now confirmed Admin Release compilation;
+the compilation failures above are historical, not current blockers.
+Login.razor:61 and PlatformLogin.razor:52 BL0008 form model initializers can be
+overwritten with null on POST; documented as runtime risk, unchanged in this scope.
+
+See [NET10_MIGRATION.md](NET10_MIGRATION.md) for inventory, package changes,
+security findings and exact manual commands. ImageSharp remediation/licensing or
+replacement is deferred to a separate ROADMAP feature. The earlier clean audit
+does not describe the current graph. Pkcs remains 10.0.15; validation is incomplete.
+
+Azure/runtime/resource inventories below are historical evidence, not verified
+current Azure state. Production needs a compatible .NET 10 runtime before any
+migrated framework-dependent deployment. The approved future disposable STG
+design (not implemented) uses one shared Linux B1 plan, separate API/Admin,
+SQL Basic 5 DTU/2 GB in West US 3, dedicated Storage/Key Vault, default hostnames,
+demo-puntos and demo-sellos with Admin/Cashier accounts, and one SuperAdmin.
 
 Purpose: permanent technical context for continuing LoyaltyCloud with ChatGPT/Codex without losing important repository, infrastructure and product memory between chats.
 
@@ -49,13 +94,13 @@ Projects:
 
 Main technologies:
 
-- .NET 9.
+- .NET 10 LTS (migration implemented; validation pending).
 - C#.
 - ASP.NET Core.
 - Blazor Server / Interactive Server.
 - .NET MAUI Blazor Hybrid for the native Cashier app foundation.
 - MediatR.
-- EF Core 9 with SQL Server provider and retrying execution strategy.
+- EF Core 10 with SQL Server provider and existing retrying execution strategy.
 - Azure SQL.
 - Azure App Service Linux for API and new PROD Admin.
 - Azure App Service Windows for legacy Admin during the PROD transition.

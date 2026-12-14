@@ -6,7 +6,7 @@ using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace LoyaltyCloud.Admin.Services;
+namespace LoyaltyCloud.Infrastructure.Services;
 
 public sealed class TenantStaffService
 {

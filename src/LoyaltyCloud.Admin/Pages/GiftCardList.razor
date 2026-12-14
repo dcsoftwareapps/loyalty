@@ -18,7 +18,7 @@
  else if (resultPage is not null && resultPage.Items.Count == 0) { <div class="kb-empty-state"><h2>No encontramos tarjetas</h2><p>Prueba con otros filtros o emite una nueva tarjeta de regalo.</p><a class="kb-btn kb-btn--primary" href="/giftcards/issue">Emitir tarjeta de regalo</a></div> }
  else if (resultPage is not null) {
   <div class="kb-table-shell kb-table-responsive"><table class="kb-table"><thead><tr><th>Código</th><th>Destinatario</th><th>Emitida</th><th>Saldo</th><th>Estado</th><th><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>
-  @foreach (var card in resultPage.Items) { <tr><td data-label="Código"><strong>@card.Code</strong></td><td data-label="Destinatario"><span>@card.RecipientName</span>@if(!string.IsNullOrWhiteSpace(card.RecipientEmail)){<small>@card.RecipientEmail</small>}</td><td data-label="Emitida">@Dates.DateNumeric(card.IssuedAtUtc)</td><td data-label="Saldo"><strong>@card.CurrentBalance.ToString("N2")</strong> @card.Currency</td><td data-label="Estado"><span class="kb-badge @StatusClass(card.Status)">@StatusLabel(card.Status)</span></td><td><a class="kb-btn kb-btn--ghost" href="/giftcards/cards/@card.Id">Ver detalle</a></td></tr> }
+  @foreach (var card in resultPage.Items) { <tr><td data-label="Código"><strong>@card.Code</strong></td><td data-label="Destinatario"><span>@card.RecipientName</span>@if(!string.IsNullOrWhiteSpace(card.RecipientEmail)){<small>@card.RecipientEmail</small>}</td><td data-label="Emitida">@Dates.DateNumeric(card.IssuedAtUtc)</td><td data-label="Saldo"><strong>@card.CurrentBalance.ToString("N2")</strong> @card.Currency</td><td data-label="Estado"><span class="kb-badge @StatusClass(card.Status)">@GiftCardPresentation.StatusLabel(card.Status)</span></td><td><a class="kb-btn kb-btn--ghost" href="/giftcards/cards/@card.Id">Ver detalle</a></td></tr> }
   </tbody></table></div><p class="kb-table-summary">@resultPage.Total tarjeta@(resultPage.Total == 1 ? "" : "s")</p>
  }
 </section>
@@ -26,6 +26,5 @@
  string? search, statusFilter, error; bool loading; LoyaltyCloud.Application.GiftCards.GiftCardPage? resultPage;
  protected override Task OnInitializedAsync() => Load();
  async Task Load(){ try { loading=true; error=null; GiftCardStatus? status = Enum.TryParse<GiftCardStatus>(statusFilter, out var parsed) ? parsed : null; resultPage=await Service.SearchAsync(search,status,null,null); } catch(Exception){ error="No fue posible cargar las tarjetas. Intenta nuevamente."; } finally { loading=false; } }
- static string StatusLabel(GiftCardStatus value)=>value switch{GiftCardStatus.Active=>"Activa",GiftCardStatus.FullyRedeemed=>"Canjeada",GiftCardStatus.Expired=>"Expirada",_=>"Cancelada"};
  static string StatusClass(GiftCardStatus value)=>value==GiftCardStatus.Active?"kb-badge--success":value==GiftCardStatus.FullyRedeemed?"kb-badge--info":value==GiftCardStatus.Cancelled?"kb-badge--danger":"kb-badge--muted";
 }

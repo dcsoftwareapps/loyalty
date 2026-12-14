@@ -16,4 +16,21 @@ public interface ICustomNotificationAudienceReadService
         int? minimumPoints,
         int? pointsExpiringDaysAhead,
         CancellationToken ct = default);
+
+    Task<CustomNotificationAudiencePreviewDto> PreviewTargetedAsync(
+        string audienceType,
+        TargetedAudienceCriteria criteria,
+        int sampleSize,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyList<CustomNotificationAudienceRecipientDto>> ResolveTargetedAsync(
+        string audienceType,
+        TargetedAudienceCriteria criteria,
+        CancellationToken ct = default);
+
+    Task<TargetedAudiencePageDto> BrowseTargetedAsync(
+        TargetedAudienceCriteria criteria,
+        int page,
+        int pageSize,
+        CancellationToken ct = default);
 }

@@ -1,7 +1,6 @@
 extern alias AdminApp;
 
 using AdminApp::LoyaltyCloud.Admin.Auth;
-using AdminApp::LoyaltyCloud.Admin.Services;
 using LoyaltyCloud.Application;
 using LoyaltyCloud.Application.Common.Interfaces;
 using LoyaltyCloud.Common.Results;
@@ -11,6 +10,7 @@ using LoyaltyCloud.Domain.Enums;
 using LoyaltyCloud.Infrastructure;
 using LoyaltyCloud.Infrastructure.Persistence;
 using LoyaltyCloud.Infrastructure.Persistence.Seed;
+using LoyaltyCloud.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
